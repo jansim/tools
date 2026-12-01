@@ -445,9 +445,11 @@ body.is-tool .search-btn { flex-basis: 320px; }
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return TOOLS.filter((t) => {
       const hay = [t.name, t.description, t.slug, ...t.tags, ...t.keywords].join(' ').toLowerCase();
+      // Initials of the name and slug, so "wc" finds "Word Count".
+      const initials = [t.name, t.slug].map((s) => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map((p) => p[0]).join(''));
       return words.every((w) => w[0] === '#'
         ? t.tags.some((g) => g.toLowerCase().startsWith(w.slice(1)))
-        : hay.includes(w));
+        : hay.includes(w) || initials.some((a) => a.startsWith(w)));
     });
   }
 
