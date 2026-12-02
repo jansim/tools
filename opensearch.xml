@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/" xmlns:moz="http://www.mozilla.org/2006/browser/search/">
+  <ShortName>simson.io tools</ShortName>
+  <Description>Find a tool on simson.io/tools</Description>
+  <InputEncoding>UTF-8</InputEncoding>
+  <Image width="32" height="32" type="image/png">data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAB7UlEQVR42r3XP2sUQRjH8e8zs5tTjEIam8jlcoeWNp5y3ZUWARHFzjdga2WX82X4FoKWeQGnEFAQbGxMNBpFsRCMmBzZ253H4vZwEeX2z4xPtWwx83s+zyzsgKfSTcz8eesOlv9ZCgLw6ArxzuDC6eK7RWU8bG4E9N3VzvUN23vd1tabt/31uwKqJdaXhvuLAgyxu0fd3ZXYdk6cY5K5xFjavef7XxVEQP+1QNSUXsAdnPQ6kejqYZplAgKSZWpigNGsSQ0zguHQACSpbpyNTIxqumyNUfTppRd7nxTMQ3DhzsB47HKJ22neoxEQMU+KAYMEyA+f+9Bvd60wOMqcikjrcOomS3GyDTDKA4YRyLubEt04N+NPlq1B4dnazsfPZfibBfjNf2ta4EfksYKU4a/9FRT5sz/5l6bbArpZgr++gCf++gE88dcagU/+egIe+esF8MhfeQS++asLeOavHsAzf6URhOCvJhCAv1qAAPylRxCKv7xAIP7yAQLxlxrBnP/9tfa6U7/85QTy7rLM3pzzn/HEXyaAMB5n+8O1U064d+xUi/w05F8YQGc3F/32MzGIrFhEImNaP1Kn+Y+njhrwLwwgoFtg+y+/HKPuvqLfI5jgeOCDv/Ll89Xl7vmDwcXVKpdPnyHM356b1i/J63eKO10pPQAAAABJRU5ErkJggg==</Image>
+  <Url type="text/html" method="get" template="https://simson.io/tools/?q={searchTerms}"/>
+  <Url type="application/opensearchdescription+xml" rel="self" template="https://simson.io/tools/opensearch.xml"/>
+  <moz:SearchForm>https://simson.io/tools/</moz:SearchForm>
+</OpenSearchDescription>

@@ -6,6 +6,7 @@
 <title>tools — simson.io</title>
 <meta name="description" content="Small tools to do specific tasks.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M20 4L12 28' stroke='%23DC3522' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="search" type="application/opensearchdescription+xml" title="simson.io tools" href="opensearch.xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -540,6 +541,22 @@ body.is-tool .search-btn { flex-basis: 320px; }
     if (location.hash.slice(1) !== t.slug) location.hash = t.slug; else render();
   }
 
+  // ?q=… comes from the browser's search bar (opensearch.xml). An exact or
+  // only match opens the tool; anything else opens the palette with the query.
+  function searchFromUrl() {
+    const params = new URLSearchParams(location.search);
+    const q = (params.get('q') || '').trim();
+    if (!params.has('q')) return;
+    params.delete('q');
+    const rest = params.toString();
+    history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+    if (!q) return;
+    const lq = q.toLowerCase();
+    const list = filter(q);
+    const hit = TOOLS.find((t) => t.slug === lq || t.name.toLowerCase() === lq) || (list.length === 1 ? list[0] : null);
+    if (hit) openTool(hit); else openPalette(q);
+  }
+
   function goHome() {
     history.pushState(null, '', location.pathname + location.search);
     route();
@@ -757,6 +774,7 @@ body.is-tool .search-btn { flex-basis: 320px; }
       TOOLS = data.filter((t) => t && t.slug).map(normalize);
       renderHome();
       route();
+      searchFromUrl();
     })
     .catch((err) => {
       $('grid').innerHTML = '<p class="notice">Could not load tools.json (' + esc(err.message) + '). Serve this folder over HTTP, e.g. <code>python3 -m http.server</code>.</p>';
