@@ -370,12 +370,6 @@ button.link:hover { color: var(--accent-ink); }
 
   // ---------- export ----------
   let cancelled = false, lastFile = null;
-  // Downloads go through a plain <a download>, which also works inside the tools iframe.
-  const downloads = { save: async ({ filename, data }) => {
-    const url = URL.createObjectURL(data), a = document.createElement("a");
-    a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } };
 
   function estimate() {
     const [w, h] = $("res").value.split("x").map(Number), fps = +$("fps").value;
@@ -453,7 +447,7 @@ button.link:hover { color: var(--accent-ink); }
       $("out").src = url; $("result").hidden = false; $("out").play().catch(() => {});
       const codecName = { avc: "H.264", vp9: "VP9", av1: "AV1" }[pick.mux];
       $("outmeta").textContent = `${name} · ${(buf.byteLength / 1e6).toFixed(1)} MB · ${codecName}`;
-      await saveFile();
+      saveFile();
     } catch (e) {
       try { encoder.close(); } catch {}
       setStatus("Export failed: " + (e && e.message || e) + ". Try a smaller size or frame rate.", true);
@@ -463,20 +457,13 @@ button.link:hover { color: var(--accent-ink); }
     }
   }
 
-  async function saveFile() {
+  // A plain <a download>, which also works inside the tools iframe.
+  function saveFile() {
     if (!lastFile) return;
-    if (!downloads) { setStatus("Done. Saving isn't available in this view, so the clip is shown below.", true); return; }
-    setStatus("Done. Downloading the MP4…");
-    try {
-      await downloads.save({ filename: lastFile.name, data: lastFile.blob });
-      setStatus("Saved " + lastFile.name + ".");
-    } catch (e) {
-      const code = e && e.code;
-      if (code === "declined") setStatus("Save skipped. Use “Save MP4 again” whenever you want it.");
-      else if (code === "rate_limited") setStatus("Another save prompt is open. Try “Save MP4 again” in a moment.", true);
-      else if (code === "too_large") setStatus("That file is too large to save here. Try a smaller size or fewer loops.", true);
-      else setStatus("Saving isn't available in this view. The clip is shown below.", true);
-    }
+    const url = URL.createObjectURL(lastFile.blob), a = document.createElement("a");
+    a.href = url; a.download = lastFile.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    setStatus("Saved " + lastFile.name + ".");
   }
 
   $("export").addEventListener("click", exportMp4);

@@ -36,8 +36,8 @@ header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content:
 h1 { font-size: 26px; line-height: 1.2; }
 .sub { color: var(--muted); margin: 0; max-width: 64ch; font-size: 14px; }
 .main { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
-@media (max-width: 960px) { .main { grid-template-columns: minmax(0, 1fr); } }
-.stage { display: grid; gap: 10px; min-width: 0; }
+.stage { display: grid; gap: 10px; min-width: 0; position: sticky; top: 12px; }
+@media (max-width: 960px) { .main { grid-template-columns: minmax(0, 1fr); } .stage { position: static; } }
 .canvas-box { position: relative; width: 100%; max-width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: var(--soft); margin: 0 auto; }
 #view { width: 100%; height: 100%; display: block; }
 .transport { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -74,9 +74,9 @@ button.icon { width: 44px; padding: 0; display: grid; place-items: center; }
 button.link { border: 0; padding: 0; height: auto; min-height: 24px; background: none; color: var(--muted); font: 300 13px var(--sans); text-transform: none; letter-spacing: 0; text-decoration: underline; text-underline-offset: 2px; }
 button.link:hover { color: var(--accent-ink); }
 .swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-.swatch { height: 32px; border-radius: var(--radius); padding: 0; border: 1px solid var(--line-strong); }
+.swatch { height: 34px; display: flex; overflow: hidden; border-radius: var(--radius); padding: 0; border: 1px solid var(--line-strong); }
 .swatch[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.actions, .export-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .bar > i { display: block; height: 100%; width: 0; background: var(--accent); }
 #status { font-size: 13px; color: var(--muted); min-height: 1.5em; margin: 0; }
@@ -84,10 +84,6 @@ button.link:hover { color: var(--accent-ink); }
 .result { display: grid; gap: 8px; }
 .result video { width: 100%; max-width: 100%; border-radius: var(--radius); border: 1px solid var(--line); background: #000; }
 .meta { font-family: var(--mono); font-size: 11px; color: var(--faint); }
-.stage { position: sticky; top: 12px; }
-@media (max-width: 960px) { .stage { position: static; } }
-.swatches { grid-template-columns: repeat(4, 1fr); }
-.swatch { height: 34px; display: flex; overflow: hidden; }
 .swatch i { flex: 1; }
 .colors { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 .colors label { display: grid; gap: 2px; font-size: 11px; color: var(--faint); text-align: center; }
@@ -766,7 +762,6 @@ input[type=color]::-webkit-color-swatch { border: 0; border-radius: 3px; }
     S.Wt = Wt; S.maxLane = P.lanes >= 3 ? 2 : 1;
     return S;
   }
-  function buildScene() { return P.mode === "bloom" ? bloomScene() : P.mode === "flow" ? flowScene() : orbitScene(); }
 
   // stroke the part of a polyline whose world x (third coordinate, non-decreasing) lies in [lo, hi]
   function strokeRange(ctx, pts, lo, hi) {
@@ -956,12 +951,6 @@ input[type=color]::-webkit-color-swatch { border: 0; border-radius: 3px; }
 
   // ---------- export ----------
   let cancelled = false, lastFile = null;
-  // Downloads go through a plain <a download>, which also works inside the tools iframe.
-  const downloads = { save: async ({ filename, data }) => {
-    const url = URL.createObjectURL(data), a = document.createElement("a");
-    a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-  } };
 
   const bitrateFor = (w, h, fps) => Math.round(Math.min(40e6, Math.max(4e6, w * h * fps * 0.12)));
   function estimate() {
@@ -1026,7 +1015,7 @@ input[type=color]::-webkit-color-swatch { border: 0; border-radius: 3px; }
       lastFile = { name, blob: new Blob([buf], { type: "video/mp4" }) };
       $("out").src = URL.createObjectURL(lastFile.blob); $("result").hidden = false; $("out").play().catch(() => {});
       $("outmeta").textContent = `${name} · ${(buf.byteLength / 1e6).toFixed(1)} MB · ${{ avc: "H.264", vp9: "VP9", av1: "AV1" }[pick.mux]}`;
-      await saveFile(lastFile);
+      saveFile(lastFile);
     } catch (e) {
       try { encoder.close(); } catch {}
       setStatus("Export failed: " + (e && e.message || e) + ". Try a smaller size or frame rate.", true);
@@ -1041,21 +1030,16 @@ input[type=color]::-webkit-color-swatch { border: 0; border-radius: 3px; }
     const canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h;
     paint(canvas.getContext("2d"), w, h, t);
     const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
-    await saveFile({ name: `${baseName()}-t${t.toFixed(2)}.png`, blob });
+    saveFile({ name: `${baseName()}-t${t.toFixed(2)}.png`, blob });
   }
 
-  async function saveFile(file) {
+  // A plain <a download>, which also works inside the tools iframe.
+  function saveFile(file) {
     if (!file) return;
-    if (!downloads) { setStatus("Done. Saving isn't available in this view" + (file.name.endsWith(".mp4") ? ", so the clip is shown below." : "."), true); return; }
-    setStatus("Downloading " + file.name + "…");
-    try { await downloads.save({ filename: file.name, data: file.blob }); setStatus("Saved " + file.name + "."); }
-    catch (e) {
-      const code = e && e.code;
-      if (code === "declined") setStatus("Save skipped.");
-      else if (code === "rate_limited") setStatus("Another save prompt is open. Try again in a moment.", true);
-      else if (code === "too_large") setStatus("That file is too large to save here. Try a smaller size or fewer loops.", true);
-      else setStatus("Saving isn't available in this view.", true);
-    }
+    const url = URL.createObjectURL(file.blob), a = document.createElement("a");
+    a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    setStatus("Saved " + file.name + ".");
   }
   $("export").addEventListener("click", exportMp4);
   $("png").addEventListener("click", exportPng);
