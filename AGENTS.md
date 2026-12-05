@@ -5,13 +5,25 @@ Static site served by GitHub Pages at **https://simson.io/tools/**. No build ste
 ```
 index.html            outer chrome: landing grid, search palette, tool view (iframe). Rarely changes.
 tools.json            registry of all tools; the chrome renders only from this file.
-scripts/check-tools.mjs   validates tools.json (node, no deps)
+media/tools.json      registry of the media collection (see "Media tools"); fetched only on demand.
+media/<slug>/         one media tool per folder, same rules as a tool folder
+scripts/check-tools.mjs   validates tools.json and media/tools.json (node, no deps)
 <slug>/index.html     one self-contained tool per folder
 <slug>/screenshot.png optional preview image
 <slug>/README.md      optional short description (shown on GitHub)
 ```
 
 Routing: `simson.io/tools/<slug>/` is the tool on its own; `simson.io/tools/#<slug>` is the same tool inside the chrome (iframe + sidebar). Order in `tools.json` = display order and the `1`–`9` shortcuts, so append new tools at the end unless asked otherwise.
+
+## Media tools
+
+A second, rarely used collection for media-heavy generators (video exports, large remote data). The chrome's `tools | media` switcher (right of the navbar, key `m`) swaps to it; the whole chrome then uses a forest-green accent instead of red. `media/tools.json` and anything in `media/` are only fetched when someone switches to media or opens a media link, so the main page stays light.
+
+- Routing: `#media` is the media landing page, `#media/<slug>` a media tool in the chrome, `simson.io/tools/media/<slug>/` the tool on its own.
+- Add one exactly like a tool, but in `media/<slug>/index.html` and `media/tools.json`. Paths in `media/tools.json` (`screenshot`) stay repo-relative, e.g. `media/<slug>/screenshot.png`.
+- Slugs and emoji are unique across both registries (the checker enforces it).
+- Style: same as "Common styling" with `--accent: #2F6B3A; --accent-ink: #22512B; --accent-bg: #EBF4ED;`.
+- Keep big data out of the repo: fetch it at runtime from a public, keyless source (CORS-enabled), only what's needed for the current view. Example: `contour-backgrounds` loads AWS Terrain Tiles on demand.
 
 ## Adding a tool (the usual task)
 
@@ -81,7 +93,7 @@ A tool should get the user to a result in as few steps as possible. Accept input
 - **Self-contained single `index.html`.** Inline CSS/JS. Libraries from a CDN with a pinned version (cdnjs preferred, e.g. `https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js`). Never `@latest`. No build step.
 - **Client-side only.** No servers, no API keys; files the user drops stay in the browser.
 - **Works standalone and inside the iframe.** Don't use `window.top`/`parent`, don't add a site header, "back to tools" link or nav: the chrome provides those. Downloads via `<a download>`/Blob and the clipboard API work in the iframe.
-- **Keyboard**: the chrome uses `, . b c o h / 1-9 Esc` and `⌘/Ctrl+P`/`K`, but only while focus is in the chrome, so tools may use any keys. If a tool adds shortcuts, match on `e.key` (not `e.code`), ignore events with `altKey` (AltGr on Windows is ctrl+alt), and pick keys typed without AltGr/Option on a German QWERTZ layout (so no `[ ] { } \ | @ ~`).
+- **Keyboard**: the chrome uses `, . b c m o h / 1-9 Esc` and `⌘/Ctrl+P`/`K`, but only while focus is in the chrome, so tools may use any keys. If a tool adds shortcuts, match on `e.key` (not `e.code`), ignore events with `altKey` (AltGr on Windows is ctrl+alt), and pick keys typed without AltGr/Option on a German QWERTZ layout (so no `[ ] { } \ | @ ~`).
 - **Responsive** down to 390 px width, `<meta name="viewport" content="width=device-width, initial-scale=1">`, `<title>` = the tool's `name`.
 
 ## Common styling
@@ -136,4 +148,4 @@ Then open http://localhost:8000/ (chrome) or http://localhost:8000/<slug>/ (tool
 
 ## Changing the chrome (rare)
 
-Only when explicitly asked. Everything is in `index.html`: CSS tokens at the top of `<style>`, then markup, then one IIFE script (`normalize()` defines the defaults for `tools.json` fields; `onKey()` holds all shortcuts and must stay in sync with `SHORTCUTS`). If you add a field to `tools.json`, add it to `normalize()`, to the `KNOWN` set in `scripts/check-tools.mjs`, and to the table above. The design source is the "simson.io/tools" Claude Design canvas.
+Only when explicitly asked. Everything is in `index.html`: CSS tokens at the top of `<style>`, then markup, then one IIFE script (`SETS` lists the two collections, `normalize()` defines the defaults for `tools.json` fields; `onKey()` holds all shortcuts and must stay in sync with `SHORTCUTS`). If you add a field to `tools.json`, add it to `normalize()`, to the `KNOWN` set in `scripts/check-tools.mjs`, and to the table above. The design source is the "simson.io/tools" Claude Design canvas.

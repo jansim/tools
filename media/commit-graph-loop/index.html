@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commit Graph Loop</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
+<style>
+/* Site style (simson.io/tools) with the media collection's forest-green accent. */
+:root {
+  --ink: #333333;
+  --muted: #666666;
+  --faint: #767676;
+  --line: #E8E8E8;
+  --line-strong: #D6D6D6;
+  --bg: #FFFFFF;
+  --soft: #FAFAFA;
+  --accent: #2F6B3A;
+  --accent-ink: #22512B;
+  --accent-bg: #EBF4ED;
+  --warn: #8A5300;
+  --radius: 6px;
+  --sans: 'Roboto', system-ui, sans-serif;
+  --mono: 'Roboto Mono', ui-monospace, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { font: 300 15px/1.5 var(--sans); padding: 20px 16px 32px; }
+h1, h2 { font-weight: 300; margin: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 1320px; margin: 0 auto; display: grid; gap: 18px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; }
+h1 { font-size: 26px; line-height: 1.2; }
+.sub { color: var(--muted); margin: 0; max-width: 64ch; font-size: 14px; }
+.main { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+@media (max-width: 960px) { .main { grid-template-columns: minmax(0, 1fr); } }
+.stage { display: grid; gap: 10px; min-width: 0; }
+.canvas-box { position: relative; width: 100%; max-width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: var(--soft); margin: 0 auto; }
+#view { width: 100%; height: 100%; display: block; }
+.transport { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.transport .time { font-family: var(--mono); font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; min-width: 11ch; text-align: right; }
+#scrub { flex: 1 1 200px; min-width: 0; }
+.hint { color: var(--faint); font-size: 13px; margin: 0; }
+.rack { background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); display: grid; min-width: 0; }
+.group { padding: 14px 16px; display: grid; gap: 10px; border-top: 1px solid var(--line); }
+.group:first-child { border-top: 0; }
+.group h2 { font: 400 11px/1.4 var(--mono); text-transform: uppercase; letter-spacing: 0.09em; color: var(--faint); display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 24px; }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: center; }
+.row label { font-size: 14px; }
+.row output { font-family: var(--mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.row input[type=range] { grid-column: 1 / -1; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.field { display: grid; gap: 4px; align-content: start; }
+.field > label, .field > span { font-size: 14px; }
+.check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; cursor: pointer; }
+.check input { margin-top: 4px; accent-color: var(--accent); width: 16px; height: 16px; }
+.check small { display: block; color: var(--faint); font-size: 13px; }
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 24px; background: transparent; margin: 0; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: var(--line-strong); }
+input[type=range]::-moz-range-track { height: 3px; border-radius: 2px; background: var(--line-strong); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); margin-top: -6.5px; border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent); }
+input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent); }
+select, input[type=number] { font: inherit; font-size: 14px; color: var(--ink); background: var(--soft); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 0 10px; height: 40px; width: 100%; }
+input[type=number] { font-family: var(--mono); font-size: 13px; }
+button { font: inherit; font-weight: 400; font-size: 14px; color: var(--ink); background: var(--soft); border: 1px solid var(--line-strong); border-radius: var(--radius); height: 44px; padding: 0 16px; cursor: pointer; }
+button:hover { border-color: #BDBDBD; }
+button.primary { background: var(--accent); color: #FFFFFF; border-color: var(--accent); }
+button.primary:hover { background: var(--accent-ink); border-color: var(--accent-ink); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.icon { width: 44px; padding: 0; display: grid; place-items: center; }
+button.link { border: 0; padding: 0; height: auto; min-height: 24px; background: none; color: var(--muted); font: 300 13px var(--sans); text-transform: none; letter-spacing: 0; text-decoration: underline; text-underline-offset: 2px; }
+button.link:hover { color: var(--accent-ink); }
+.swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.swatch { height: 32px; border-radius: var(--radius); padding: 0; border: 1px solid var(--line-strong); }
+.swatch[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.actions, .export-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 0; background: var(--accent); }
+#status { font-size: 13px; color: var(--muted); min-height: 1.5em; margin: 0; }
+#status.warn { color: var(--warn); }
+.result { display: grid; gap: 8px; }
+.result video { width: 100%; max-width: 100%; border-radius: var(--radius); border: 1px solid var(--line); background: #000; }
+.meta { font-family: var(--mono); font-size: 11px; color: var(--faint); }
+.stage { position: sticky; top: 12px; }
+@media (max-width: 960px) { .stage { position: static; } }
+.swatches { grid-template-columns: repeat(4, 1fr); }
+.swatch { height: 34px; display: flex; overflow: hidden; }
+.swatch i { flex: 1; }
+.colors { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.colors label { display: grid; gap: 2px; font-size: 11px; color: var(--faint); text-align: center; }
+input[type=color] { width: 100%; height: 32px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--soft); cursor: pointer; }
+input[type=color]::-webkit-color-swatch-wrapper { padding: 3px; }
+input[type=color]::-webkit-color-swatch { border: 0; border-radius: 3px; }
+.seed { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.seed button { height: 40px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Commit Graph Loop</h1>
+    <p class="sub">A hand-drawn git history in four animation modes. Every mode repeats exactly, so the exported clip loops without a seam.</p>
+  </header>
+
+  <div class="main">
+    <section class="stage" aria-label="Animation preview">
+      <div class="canvas-box" id="box"><canvas id="view" aria-label="Animated commit graph"></canvas></div>
+      <div class="transport">
+        <button class="icon primary" id="play" aria-label="Pause" title="Play / pause (Space)">
+          <svg id="ico" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"></svg>
+        </button>
+        <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Position in loop">
+        <span class="time" id="time">0.00 / 30.0s</span>
+      </div>
+      <p class="hint">Space plays and pauses. The preview takes the shape of the export size you pick.</p>
+    </section>
+
+    <aside class="rack" aria-label="Controls">
+      <div class="group">
+        <h2>Animation</h2>
+        <div class="field"><label for="mode">Mode</label>
+          <select id="mode"><option value="history" selected>Scrolling history</option><option value="bloom">Fan-out &amp; merge</option><option value="flow">Release train</option><option value="orbit">Orbit</option></select>
+        </div>
+        <p class="hint" id="mode-desc"></p>
+      </div>
+
+      <div class="group">
+        <h2>Motion</h2>
+        <div class="row"><label for="dur">Loop length</label><output id="o-dur"></output><input type="range" id="dur" min="4" max="90" step="1" value="30"></div>
+        <div class="row"><label for="reps">Patterns per loop</label><output id="o-reps"></output><input type="range" id="reps" min="1" max="4" step="1" value="1"></div>
+        <div class="row" data-only="history bloom flow"><label for="jump">Scroll by</label><output id="o-jump"></output><input type="range" id="jump" min="1" max="16" step="1" value="4"></div>
+        <div class="row" data-only="history bloom flow"><label for="head">Head position</label><output id="o-head"></output><input type="range" id="head" min="0.3" max="0.95" step="0.01" value="0.82"></div>
+        <div class="row" data-only="orbit"><label for="trail">Trail length</label><output id="o-trail"></output><input type="range" id="trail" min="0.4" max="0.97" step="0.01" value="0.85"></div>
+        <div class="row"><label for="draw">Drawing vs. pause</label><output id="o-draw"></output><input type="range" id="draw" min="0.3" max="0.9" step="0.05" value="0.7"></div>
+        <div class="field"><label for="cam">Camera</label>
+          <select id="cam"><option value="page" selected>Only when needed</option><option value="glide">After every commit</option><option value="follow">Follows the pen</option><option value="steady">Steady drift</option></select>
+        </div>
+        <div class="row"><label for="speed">Preview speed</label><output id="o-speed"></output><input type="range" id="speed" min="0.25" max="3" step="0.25" value="1"></div>
+        <label class="check"><input type="checkbox" id="glow"><span>Highlight HEAD<small>A soft halo once each new commit is drawn.</small></span></label>
+        <label class="check"><input type="checkbox" id="fade" checked><span>Fade old history<small>Older commits fade into the background at the far edge.</small></span></label>
+      </div>
+
+      <div class="group">
+        <h2>Graph <button class="link" id="shuffle" type="button">New graph</button></h2>
+        <div class="row" data-only="history flow orbit"><label for="period">Commits per pattern</label><output id="o-period"></output><input type="range" id="period" min="6" max="40" step="1" value="16"></div>
+        <div class="row"><label for="branches">Branches per pattern</label><output id="o-branches"></output><input type="range" id="branches" min="0" max="8" step="1" value="3"></div>
+        <div class="row"><label for="blen">Branch length</label><output id="o-blen"></output><input type="range" id="blen" min="1" max="8" step="1" value="3"></div>
+        <div class="row" data-only="history flow orbit"><label for="lanes">Lanes</label><output id="o-lanes"></output><input type="range" id="lanes" min="1" max="4" step="1" value="2"></div>
+        <div class="pair">
+          <div class="field" data-only="history bloom flow"><label for="orient">Direction</label>
+            <select id="orient"><option value="h" selected>Left → right</option><option value="v">Bottom → top</option></select>
+          </div>
+          <div class="field"><label for="curve">Branch curve</label>
+            <select id="curve"><option value="smooth" selected>Smooth</option><option value="rail">Rail (rounded corner)</option><option value="straight">Diagonal</option></select>
+          </div>
+        </div>
+        <div class="row"><label for="angle">Angle</label><output id="o-angle"></output><input type="range" id="angle" min="-60" max="60" step="1" value="0"></div>
+        <div class="row"><label for="center">Y offset</label><output id="o-center"></output><input type="range" id="center" min="-0.5" max="0.5" step="0.01" value="0"></div>
+        <div class="field"><label for="seed">Seed</label>
+          <div class="seed"><input type="number" id="seed" value="7" min="0" step="1"><button type="button" id="shuffle2" title="New random seed">Shuffle</button></div>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>Style</h2>
+        <div class="row"><label for="wob">Wobble</label><output id="o-wob"></output><input type="range" id="wob" min="0" max="2" step="0.05" value="0.8"></div>
+        <div class="row"><label for="passes">Pen passes</label><output id="o-passes"></output><input type="range" id="passes" min="1" max="3" step="1" value="1"></div>
+        <div class="field"><label for="boil">Line boil</label>
+          <select id="boil"><option value="0" selected>Off (still lines)</option><option value="2">2× per commit</option><option value="4">4× per commit</option><option value="8">8× per commit</option></select>
+        </div>
+        <div class="row"><label for="grain">Paper grain</label><output id="o-grain"></output><input type="range" id="grain" min="0" max="0.3" step="0.01" value="0.08"></div>
+        <div class="field"><span>Palette</span><div class="swatches" id="swatches" role="group" aria-label="Palette presets"></div></div>
+        <div class="colors" aria-label="Colours">
+          <label>bg<input type="color" id="c-bg"></label>
+          <label>main<input type="color" id="c-main"></label>
+          <label>br 1<input type="color" id="c-b1"></label>
+          <label>br 2<input type="color" id="c-b2"></label>
+          <label>br 3<input type="color" id="c-b3"></label>
+          <label>br 4<input type="color" id="c-b4"></label>
+        </div>
+        <div class="field"><label for="node">Commit style</label>
+          <select id="node"><option value="ring" selected>Drawn ring</option><option value="fill">Filled dot</option><option value="target">Ring with dot</option><option value="none">No dots (lines only)</option></select>
+        </div>
+        <div class="row"><label for="nsize">Commit size</label><output id="o-nsize"></output><input type="range" id="nsize" min="1" max="8" step="0.1" value="4.2"></div>
+        <div class="row"><label for="lw">Line width</label><output id="o-lw"></output><input type="range" id="lw" min="0.3" max="4" step="0.1" value="1.3"></div>
+        <div class="row" data-only="history bloom flow"><label for="dx">Column spacing</label><output id="o-dx"></output><input type="range" id="dx" min="5" max="40" step="0.5" value="15"></div>
+        <div class="row"><label for="dy">Lane spacing</label><output id="o-dy"></output><input type="range" id="dy" min="4" max="30" step="0.5" value="14"></div>
+        <div class="pair">
+          <div class="field"><label for="frame">Frame</label>
+            <select id="frame"><option value="none" selected>Full bleed</option><option value="circle">Circle badge</option><option value="rounded">Rounded square</option></select>
+          </div>
+          <div class="field"><label for="c-outer">Outside frame</label><input type="color" id="c-outer" value="#ffffff"></div>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>Export</h2>
+        <div class="pair">
+          <div class="field"><label for="res">Size</label>
+            <select id="res">
+              <option value="1280x720">1280 × 720</option>
+              <option value="1920x1080" selected>1920 × 1080</option>
+              <option value="1080x1080">1080 × 1080</option>
+              <option value="512x512">512 × 512 (icon)</option>
+              <option value="1080x1350">1080 × 1350</option>
+              <option value="1080x1920">1080 × 1920</option>
+              <option value="1500x500">1500 × 500 (banner)</option>
+            </select>
+          </div>
+          <div class="field"><label for="fps">Frame rate</label>
+            <select id="fps"><option value="24">24 fps</option><option value="30" selected>30 fps</option><option value="60">60 fps</option></select>
+          </div>
+        </div>
+        <div class="row"><label for="loops">Loops in file</label><output id="o-loops"></output><input type="range" id="loops" min="1" max="6" step="1" value="1"></div>
+        <div class="actions">
+          <button class="primary" id="export" type="button">Export MP4</button>
+          <button id="png" type="button">PNG still</button>
+          <button id="cancel" type="button" hidden>Cancel</button>
+        </div>
+        <span class="meta" id="est"></span>
+        <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+        <p id="status" role="status"></p>
+        <div class="result" id="result" hidden>
+          <video id="out" controls loop muted playsinline></video>
+          <div class="actions"><button id="save" type="button">Save MP4 again</button><span class="meta" id="outmeta"></span></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+
+  // bg, main, branch 1-4
+  const PALETTES = {
+    sketch:   ["#f6f1e6", "#26231f", "#d9573b", "#2f7d8a", "#e0a02a", "#6b5ca5"],
+    badge:    ["#0f6e6a", "#ffffff", "#ffd166", "#ff8fa3", "#9be7ff", "#c8b6ff"],
+    github:   ["#0d1117", "#8b949e", "#3fb950", "#a371f7", "#f78166", "#58a6ff"],
+    paper:    ["#fbf8f1", "#1f2937", "#e4572e", "#1b998b", "#f3a712", "#5c6bc0"],
+    greenhue: ["#002813", "#dbfdce", "#7be091", "#2fb26a", "#b6f2a5", "#4fc27f"],
+    neon:     ["#0b0221", "#f8f7ff", "#ff2e88", "#00e5ff", "#ffe600", "#7cff4f"],
+    mono:     ["#ffffff", "#111111", "#111111", "#555555", "#111111", "#555555"],
+  };
+  const CKEYS = ["bg", "main", "b1", "b2", "b3", "b4"];
+  let palette = "sketch";
+
+  const fmt = {
+    dur: v => v.toFixed(1) + " s", reps: v => "×" + v, head: v => Math.round(v * 100) + "%",
+    draw: v => Math.round(v * 100) + "% drawing", jump: v => v + " columns", angle: v => v + "°", wob: v => v.toFixed(2), passes: v => String(v), grain: v => Math.round(v * 100) + "%", speed: v => v + "×",
+    period: v => String(v), branches: v => String(v), blen: v => "1–" + v, lanes: v => String(v),
+    nsize: v => v.toFixed(1), lw: v => v.toFixed(1), dx: v => v.toFixed(1), dy: v => v.toFixed(1),
+    center: v => (v > 0 ? "+" : "") + Math.round(v * 100) + "%", loops: v => "×" + v, trail: v => Math.round(v * 100) + "% of ring",
+  };
+  const P = {};
+  let graph = null, scene = null, graphKey = "";
+  const MODES = {
+    history: { desc: "One commit at a time, the way git log draws it: branches fork off main, collect a few commits and merge back.", lab: {} },
+    bloom: { desc: "After a few plain commits, branches fork off main one by one, each picks up a few commits, and they merge back one by one before main carries on.", lab: { reps: "Bursts per loop", branches: "Branches per burst", blen: "Commits per branch" } },
+    flow: { desc: "Git-flow style: features branch off develop and merge back, and each cycle ends with develop released into main (the slightly larger commits).", lab: { reps: "Releases per loop", branches: "Features per release", blen: "Feature length", period: "Commits per release", lanes: "Feature lanes" } },
+    orbit: { desc: "The history wraps around a ring with branches leaving outward and inward, and the tail erases as the pen comes round. Steady drift and Follows the pen turn the ring; the other camera options hold it still and move the pen.", lab: { reps: "Patterns per ring", lanes: "Lanes (outside / inside)" } },
+  };
+  const BASE_LAB = {};
+  for (const k of ["reps", "branches", "blen", "period", "lanes"]) BASE_LAB[k] = document.querySelector(`label[for=${k}]`).textContent;
+  function relabel() {
+    const m = MODES[P.mode];
+    for (const k in BASE_LAB) document.querySelector(`label[for=${k}]`).textContent = m.lab[k] || BASE_LAB[k];
+    $("mode-desc").textContent = m.desc;
+    document.querySelectorAll("[data-only]").forEach(el => el.hidden = !el.dataset.only.split(" ").includes(P.mode));
+  }
+
+  function read() {
+    for (const k of Object.keys(fmt)) { P[k] = parseFloat($(k).value); $("o-" + k).textContent = fmt[k](P[k]); }
+    P.seed = Math.max(0, parseInt($("seed").value, 10) || 0);
+    P.orient = $("orient").value; P.curve = $("curve").value; P.node = $("node").value; P.frame = $("frame").value;
+    P.glow = $("glow").checked; P.boil = +$("boil").value; P.cam = $("cam").value; P.fade = $("fade").checked;
+    P.col = {}; for (const k of CKEYS) P.col[k] = $("c-" + k).value;
+    P.outer = $("c-outer").value;
+    P.mode = $("mode").value;
+    const key = [P.mode, P.seed, P.period, P.branches, P.blen, P.lanes, P.reps, P.curve].join("|");
+    if (key !== graphKey) {
+      graph = P.mode === "bloom" ? bakeGraph(bloomGen) : P.mode === "orbit" ? bakeGraph(r => generate(r)) : generate(0);
+      scene = P.mode === "flow" ? flowScene() : null; graphKey = key;
+    }
+    relabel();
+    const M = P.mode === "flow" ? scene.Wt : graph.N * (graph.baked ? 1 : P.reps);
+    $("o-reps").textContent = "×" + P.reps + " · " + M + (P.mode === "flow" ? " columns · " : " commits · ") + (P.dur / M).toFixed(2) + " s each";
+    { const K = jumpFor(M); $("o-jump").textContent = P.cam === "page" ? K + " columns" + (K !== P.jump ? " (fits loop)" : "") : "n/a"; }
+    estimate();
+  }
+
+  // ---------- graph ----------
+  // The history is a sequence of commits, one per step and one per column, like `git log --graph`.
+  // Each step is one action: a commit on main, a branch forking off with its first commit, another commit
+  // on an open branch, or a merge commit back on main. A pattern of P.period steps starts and ends with
+  // every branch merged, so patterns tile end to end and the loop returns exactly to its first frame.
+  function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function generate(r = 0, opt = {}) {
+    const rnd = mulberry32((P.seed + 1000 * r) * 7919 + 13), N = P.period | 0, E = opt.E || N;
+    const laneOrder = opt.laneOrder || [1, -1, 2, -2].slice(0, P.lanes | 0);
+    const commits = new Array(N);
+    const open = [];
+    let lastMain = 0, opened = 0;
+    commits[0] = { l: 0, ci: -1, parents: [{ c: 0, type: "main" }] };
+    const pick = arr => arr[Math.floor(rnd() * arr.length)];
+    for (let c = 1; c < E; c++) {
+      const rem = E - c;
+      const mergeable = open.filter(b => b.n >= b.target), growable = open.filter(b => b.n < b.target);
+      let act;
+      if (open.length && rem <= open.length) act = "merge";
+      else {
+        const opts = [["main", 1]];
+        if (open.length < laneOrder.length && opened < P.branches && rem > open.length + 2) opts.push(["open", 1.8]);
+        if (growable.length) opts.push(["grow", 2.4]);
+        if (mergeable.length) opts.push(["merge", 1.6]);
+        let r = rnd() * opts.reduce((s, o) => s + o[1], 0);
+        act = opts.find(o => (r -= o[1]) < 0)[0];
+      }
+      if (act === "merge") {
+        const b = mergeable.length ? pick(mergeable) : pick(open);
+        commits[c] = { l: 0, ci: -1, parents: [{ c: b.last, type: "merge", l: b.l, ci: b.ci }, { c: lastMain, type: "main" }] };
+        lastMain = c; open.splice(open.indexOf(b), 1);
+      } else if (act === "open") {
+        const l = laneOrder.find(x => !open.some(b => b.l === x));
+        const b = { l, ci: opened % 4, last: c, n: 1, target: 1 + Math.floor(rnd() * P.blen) };
+        commits[c] = { l, ci: b.ci, parents: [{ c: lastMain, type: "fork" }] };
+        open.push(b); opened++;
+      } else if (act === "grow") {
+        const b = pick(growable);
+        commits[c] = { l: b.l, ci: b.ci, parents: [{ c: b.last, type: "lane" }] };
+        b.last = c; b.n++;
+      } else {
+        commits[c] = { l: 0, ci: -1, parents: [{ c: lastMain, type: "main" }] };
+        lastMain = c;
+      }
+    }
+    commits[0].parents[0].c = lastMain - N;                          // main continues from the previous pattern
+    return { N, commits, lastMain };
+  }
+  // Fan-out & merge as a step history: a couple of plain commits, then branches fork off one by one,
+  // pick up their commits, merge back one by one (inner lanes first, so no line crosses), and a couple of
+  // plain commits again.
+  const LANE_ORDER = [1, -1, 2, -2, 3, -3, 4, -4];
+  function bloomGen(r) {
+    const rnd = mulberry32((P.seed + 1000 * r) * 7919 + 29), K = Math.max(2, Math.min(8, P.branches | 0));
+    const commits = [{ l: 0, ci: -1, parents: [{ c: -1, type: "main" }] }, { l: 0, ci: -1, parents: [{ c: 0, type: "main" }] }];
+    const F = 1, br = [];
+    for (let b = 0; b < K; b++) {
+      const l = LANE_ORDER[b], ci = b % 4;
+      br.push({ l, ci, last: commits.length, left: Math.floor(rnd() * P.blen) });
+      commits.push({ l, ci, parents: [{ c: F, type: "fork" }] });
+    }
+    for (;;) {
+      const g = br.filter(b => b.left > 0); if (!g.length) break;
+      const b = g[Math.floor(rnd() * g.length)];
+      commits.push({ l: b.l, ci: b.ci, parents: [{ c: b.last, type: "lane" }] });
+      b.last = commits.length - 1; b.left--;
+    }
+    let lastMain = F;
+    for (const b of br) {
+      commits.push({ l: 0, ci: -1, parents: [{ c: b.last, type: "merge", l: b.l, ci: b.ci }, { c: lastMain, type: "main" }] });
+      lastMain = commits.length - 1;
+    }
+    for (let i = 0; i < 2; i++) { commits.push({ l: 0, ci: -1, parents: [{ c: lastMain, type: "main" }] }); lastMain = commits.length - 1; }
+    return { N: commits.length, commits, lastMain };
+  }
+  // chain P.reps different patterns into one loop
+  function bakeGraph(gen) {
+    const R = P.reps, pats = [], offs = []; let total = 0;
+    for (let r = 0; r < R; r++) { const g = gen(r); pats.push(g); offs.push(total); total += g.N; }
+    const commits = [];
+    pats.forEach((g, r) => {
+      const off = offs[r], prev = r ? offs[r - 1] + pats[r - 1].lastMain : offs[R - 1] + pats[R - 1].lastMain - total;
+      g.commits.forEach((cm, c) => commits.push({ l: cm.l, ci: cm.ci, parents: cm.parents.map((pa, pi) => ({ ...pa, c: c === 0 && pi === 0 ? prev : pa.c + off })) }));
+    });
+    return { N: total, commits, baked: true, maxLane: Math.max(1, ...commits.map(c => Math.abs(c.l))) };
+  }
+
+  // ---------- render ----------
+  // Hand-drawn look: each stroke is sampled into points and nudged sideways by smooth seeded noise, then
+  // drawn on progressively along its length. The wobble of a stroke is fixed (it never re-randomises while
+  // being drawn) and is keyed to the commit's place in the loop, so the last frame matches the first.
+  const hashf = (...v) => { let h = 2166136261; for (const x of v) { h ^= (x | 0) + 0x9e3779b9; h = Math.imul(h ^ h >>> 15, 0x85ebca6b); h = Math.imul(h ^ h >>> 13, 0xc2b2ae35); h ^= h >>> 16; } return (h >>> 0) / 4294967296; };
+  const seedOf = (...v) => (hashf(...v) * 1e6) | 0;
+  function noise(seed, x) {
+    let v = 0;
+    for (let i = 0; i < 3; i++) v += [1, 0.45, 0.2][i] * Math.sin(x * [1, 2.3, 5.1][i] + hashf(seed, i) * 6.283);
+    return v / 1.65;
+  }
+  function wobble(pts, seed, amp, unit) {
+    if (amp <= 0 || pts.length < 2) return pts;
+    let L = 0; const s = [0];
+    for (let i = 1; i < pts.length; i++) { L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); s.push(L); }
+    const out = [], freq = 1 / (unit * 9);
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+      let nx = -(b[1] - a[1]), ny = b[0] - a[0]; const nl = Math.hypot(nx, ny) || 1; nx /= nl; ny /= nl;
+      const u = L ? s[i] / L : 0, env = Math.min(1, Math.sin(Math.PI * u) * 2.5);   // ends stay on target
+      const o = amp * unit * env * noise(seed, s[i] * freq) * Math.min(1, L / (unit * 22));  // short strokes stay calm
+      out.push([pts[i][0] + nx * o, pts[i][1] + ny * o, pts[i][2]]);
+    }
+    return out;
+  }
+  // stroke the first p (0..1) of a polyline, measured along its length
+  function strokePartial(ctx, pts, p) {
+    if (p <= 0 || pts.length < 2) return;
+    let L = 0; const s = [0];
+    for (let i = 1; i < pts.length; i++) { L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); s.push(L); }
+    const stop = L * Math.min(1, p);
+    ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) {
+      if (s[i] >= stop) {
+        const u = (stop - s[i - 1]) / ((s[i] - s[i - 1]) || 1);
+        ctx.lineTo(pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * u, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * u);
+        break;
+      }
+      ctx.lineTo(pts[i][0], pts[i][1]);
+    }
+    ctx.stroke();
+  }
+  // trim a polyline by d0 at its start and d1 at its end (so lines stop at the edge of a commit circle)
+  function trim(pts, d0, d1) {
+    let L = 0; const s = [0];
+    for (let i = 1; i < pts.length; i++) { L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); s.push(L); }
+    if (L <= d0 + d1 + 0.5) return [];
+    const at = d => { let i = 1; while (i < pts.length - 1 && s[i] < d) i++; const u = (d - s[i - 1]) / ((s[i] - s[i - 1]) || 1), z0 = pts[i - 1][2] ?? 0; return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * u, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * u, z0 + ((pts[i][2] ?? 0) - z0) * u]; };
+    const out = [at(d0)];
+    for (let i = 0; i < pts.length; i++) if (s[i] > d0 && s[i] < L - d1) out.push(pts[i]);
+    out.push(at(L - d1));
+    return out;
+  }
+  function inkStroke(ctx, pts, seed, color, lw, unit, p) {
+    if (p <= 0 || pts.length < 2) return;
+    ctx.strokeStyle = color;
+    for (let k = 0; k < P.passes; k++) {
+      ctx.globalAlpha = k ? 0.4 : 1;
+      ctx.lineWidth = lw * (k ? 0.55 : 1);
+      strokePartial(ctx, wobble(pts, seed + k * 131, P.wob * (k ? 1.25 : 1), unit), p);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function seg(x0, y0, x1, y1, step) {
+    const n = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / step) + 1), o = [];
+    for (let i = 0; i < n; i++) { const u = i / (n - 1); o.push([x0 + (x1 - x0) * u, y0 + (y1 - y0) * u]); }
+    return o;
+  }
+  // a lane change within one column: (x0,y0) → (x1,y1); fork turns near its start, merge near its end
+  function bend(x0, y0, x1, y1, fork, step) {
+    const style = P.curve;
+    if (style === "straight") return seg(x0, y0, x1, y1, step);
+    if (style === "smooth") {
+      const m = (x1 - x0) * 0.55, n = 28, o = [];
+      for (let i = 0; i <= n; i++) {
+        const u = i / n, v = 1 - u;
+        o.push([v * v * v * x0 + 3 * v * v * u * (x0 + m) + 3 * v * u * u * (x1 - m) + u * u * u * x1, v * v * v * y0 + 3 * v * v * u * y0 + 3 * v * u * u * y1 + u * u * u * y1]);
+      }
+      return o;
+    }
+    const sg = Math.sign(y1 - y0), r = Math.min(Math.abs(y1 - y0), Math.abs(x1 - x0)) * 0.85, o = [];
+    if (fork) {
+      o.push(...seg(x0, y0, x0, y1 - sg * r, step));
+      for (let i = 1; i <= 14; i++) { const th = i / 14 * Math.PI / 2; o.push([x0 + r - r * Math.cos(th), y1 - sg * r + sg * r * Math.sin(th)]); }
+      o.push(...seg(x0 + r, y1, x1, y1, step).slice(1));
+    } else {
+      o.push(...seg(x0, y0, x1 - r, y0, step));
+      for (let i = 1; i <= 14; i++) { const th = i / 14 * Math.PI / 2; o.push([x1 - r + r * Math.sin(th), y0 + sg * r - sg * r * Math.cos(th)]); }
+      o.push(...seg(x1, y0 + sg * r, x1, y1, step).slice(1));
+    }
+    return o;
+  }
+  // a circle drawn as one pen stroke; p = 0..1 how much of it is drawn
+  // a0: where the pen starts, at the point where the incoming line arrives, so the stroke reads as one
+  // continuous motion instead of a mark appearing somewhere else on the circle
+  function circlePts(x, y, r, seed, a0in) {
+    const dir = hashf(seed, 7) < 0.5 ? 1 : -1;
+    const a0 = (a0in ?? hashf(seed, 3) * Math.PI * 2) + (hashf(seed, 3) - 0.5) * 0.35, over = 0.3 + hashf(seed, 4) * 0.4, w = Math.min(1.5, P.wob);
+    const sweep = Math.PI * 2 + over, n = 64;
+    const ell = 1 + (hashf(seed, 5) - 0.5) * 0.14 * w, tilt = hashf(seed, 6) * Math.PI;
+    const o = [];
+    for (let i = 0; i <= n; i++) {
+      const u = i / n, a = a0 + dir * sweep * u;
+      const rr = r * (1 - 0.05 * w + 0.1 * w * u + 0.04 * w * noise(seed + 9, a * 1.3));   // slight spiral: ends don't meet exactly
+      const cx = Math.cos(a - tilt) * rr * ell, cy = Math.sin(a - tilt) * rr / ell;   // tilt the ellipse, not the start point
+      o.push([x + cx * Math.cos(tilt) - cy * Math.sin(tilt), y + cx * Math.sin(tilt) + cy * Math.cos(tilt)]);
+    }
+    return o;
+  }
+
+  function layout(W, H) {
+    const vert = P.orient === "v";
+    return { vert, L: vert ? H : W, Wd: vert ? W : H, unit: Math.min(W, H) / 100 };
+  }
+  function framePath(ctx, W, H) {
+    ctx.beginPath();
+    const m = Math.min(W, H);
+    if (P.frame === "circle") ctx.arc(W / 2, H / 2, m * 0.46, 0, Math.PI * 2);
+    else { const s = m * 0.92, r = s * 0.22; ctx.roundRect((W - s) / 2, (H - s) / 2, s, s, r); }
+  }
+  const grain = document.createElement("canvas"); grain.width = grain.height = 160;
+  { const g = grain.getContext("2d"), im = g.createImageData(160, 160), r = mulberry32(42);
+    for (let i = 0; i < im.data.length; i += 4) { const v = 110 + r() * 145; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
+    g.putImageData(im, 0, 0); }
+
+  function jumpFor(M) {                                            // divisor of M closest to the requested jump
+    let best = 1;
+    for (let d = 1; d <= M; d++) if (M % d === 0 && Math.abs(d - P.jump) < Math.abs(best - P.jump)) best = d;
+    return best;
+  }
+  const smooth = u => u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u);
+  const easeIO = u => u <= 0 ? 0 : u >= 1 ? 1 : u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+
+  function paint(ctx, W, H, t) {
+    const G = graph, N = G.N, C = P.col, M = N * P.reps;
+    const lc = [C.b1, C.b2, C.b3, C.b4];
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (P.frame !== "none") { ctx.fillStyle = P.outer; ctx.fillRect(0, 0, W, H); framePath(ctx, W, H); ctx.clip(); }
+    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+    const { vert, L, Wd, unit } = layout(W, H);
+    // Y offset moves the whole graph on screen; Angle tilts it about the frame's centre
+    ctx.translate(0, P.center * H);
+    if (P.angle) { ctx.translate(W / 2, H / 2); ctx.rotate(-P.angle * Math.PI / 180); ctx.translate(-W / 2, -H / 2); }
+    if (vert && P.mode !== "orbit") { ctx.translate(0, H); ctx.rotate(-Math.PI / 2); }
+    const tilt = Math.abs(Math.sin(P.angle * Math.PI / 180)), reach = Math.hypot(W, H);   // extra history needed when tilted
+    if (P.mode !== "flow") paintHistory(ctx, W, H, t, { L, Wd, unit, tilt, reach });
+    else paintReveal(ctx, W, H, t, { L, Wd, unit, tilt, reach });
+    ctx.restore();
+    grainPass(ctx, W, H);
+  }
+
+  function paintHistory(ctx, W, H, t, { L, Wd, unit, tilt, reach }) {
+    const G = graph, N = G.N, C = P.col, M = N * (G.baked ? 1 : P.reps);
+    const lc = [C.b1, C.b2, C.b3, C.b4];
+
+    const dx = P.dx * unit, dy = P.mode === "bloom" ? Math.min(P.dy * unit, Wd * 0.4 / G.maxLane) : P.dy * unit, lw = P.lw * unit, nr = P.nsize * unit, step = 1.5 * unit;
+    const headX = L * P.head, cy = Wd / 2;
+    const ph = t / P.dur;
+    const sc = (ph - Math.floor(ph)) * M;                             // steps done this loop, 0 … M
+    const j = Math.floor(sc), f = sc - j;                             // commit j is being drawn, f through its step
+    const D = P.draw;                                                 // share of a step spent drawing
+    const lineEnd = D * 0.5, circleEnd = D;
+    // camera: "page" stays still until the newest commit reaches the head position, then glides by K
+    // columns in the pause after that commit; "glide" does that every commit; "follow" eases forward while
+    // each line is drawn; "steady" drifts. K is snapped to a divisor of the loop's step count.
+    let cam;
+    if (P.cam === "steady") cam = sc;
+    else if (P.cam === "follow") cam = j - 1 + smooth(f / lineEnd);
+    else {
+      const K = P.cam === "glide" ? 1 : jumpFor(M);
+      const page = Math.floor(j / K), base = page * K + K - 1;
+      cam = base + (j === base ? K * smooth((f - D) / (1 - D)) : 0);
+    }
+    const boil = P.boil > 0 ? Math.floor(sc * P.boil) : 0;
+    const key = c => ((c % M) + M) % M;
+    const X = c => headX + (c - cam) * dx;
+    const Y = l => cy - l * dy;
+    let cmin = Math.floor(cam - (headX + reach * tilt + Math.abs(P.center) * reach) / dx) - 2;
+    // Orbit: the same history wrapped around a ring. Steady / follow turn the ring so the newest commit
+    // sits at the top; the other camera options hold the ring still. The tail is erased at lo.
+    const orbit = P.mode === "orbit";
+    let pt = (c, l) => [X(c), Y(l)], ang = null, lo = -Infinity, ocx = W / 2, ocy = H / 2;
+    if (orbit) {
+      const m = Math.min(W, H), ml = Math.max(1, G.maxLane), dyE = Math.min(P.dy * unit, 0.09 * m / ml), R0 = 0.42 * m - ml * dyE;
+      const rot = P.cam === "steady" || P.cam === "follow" ? cam : 0;
+      ang = x => -Math.PI / 2 + (x - rot) / M * Math.PI * 2;
+      pt = (x, l) => { const a = ang(x), r = R0 + l * dyE; return [ocx + r * Math.cos(a), ocy + r * Math.sin(a)]; };
+      lo = sc - P.trail * M; cmin = Math.floor(lo) - 1;
+    }
+    const wpts = (x0, l0, x1, l1, kind) => linkPts(x0, l0, x1, l1, kind, 1).map(([x, l]) => { const q = pt(x, l); q.push(x); return q; });
+    const showNodes = P.node !== "none", gap = showNodes ? nr + lw * 0.45 : 0;
+
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    const nodes = [];
+    for (let T = Math.floor((cmin - N) / N); T * N <= j; T++) {
+      for (let i = 0; i < N; i++) {
+        const c = i + T * N;
+        if (c > j || c < cmin - N) continue;
+        const cm = G.commits[i];
+        const prog = c < j ? 1 : f;                                   // how far through its own step this commit is
+        const k = cm.parents.length;
+        let arrive = null;
+        cm.parents.forEach((pa, pi) => {
+          const pc = pa.c + T * N;
+          if (orbit) { if (c < lo) return; }
+          else { const off = -(reach * tilt + dx * 2); if (X(c) < off && X(pc) < off) return; }
+          const a = lineEnd * pi / k, b = lineEnd * (pi + 1) / k;     // parents' lines drawn one after another
+          const p = c < j ? 1 : Math.max(0, Math.min(1, (f - a) / (b - a)));
+          if (p <= 0) return;
+          let pts, col;
+          if (orbit) {
+            if (pa.type === "main") { pts = wpts(pc, 0, c, 0, "line"); col = C.main; }
+            else if (pa.type === "lane") { pts = wpts(pc, cm.l, c, cm.l, "line"); col = lc[cm.ci]; }
+            else if (pa.type === "fork") { pts = wpts(pc, 0, c, cm.l, "fork"); col = lc[cm.ci]; }
+            else { pts = wpts(pc, pa.l, c, 0, "merge"); col = lc[pa.ci]; }
+          } else if (pa.type === "main") { pts = seg(X(pc), Y(0), X(c), Y(0), step); col = C.main; }
+          else if (pa.type === "lane") { pts = seg(X(pc), Y(cm.l), X(c), Y(cm.l), step); col = lc[cm.ci]; }
+          else if (pa.type === "fork") {
+            pts = bend(X(pc), Y(0), X(pc + 1), Y(cm.l), true, step);
+            if (c > pc + 1) pts = pts.concat(seg(X(pc + 1), Y(cm.l), X(c), Y(cm.l), step).slice(1));
+            col = lc[cm.ci];
+          } else {
+            pts = c - 1 > pc ? seg(X(pc), Y(pa.l), X(c - 1), Y(pa.l), step) : [];
+            const bp = bend(X(c - 1), Y(pa.l), X(c), Y(0), false, step);
+            pts = pts.length ? pts.concat(bp.slice(1)) : bp;
+            col = lc[pa.ci];
+          }
+          pts = gap ? trim(pts, gap, gap) : pts;
+          const np = pt(c, cm.l);
+          if (pts.length) { const e = pts[pts.length - 1]; arrive = Math.atan2(e[1] - np[1], e[0] - np[0]); }
+          if (orbit && pts.length > 1 && pts[0][2] < lo) inkRange(ctx, pts, seedOf(1, key(c), pi, boil), col, lw, unit, lo);
+          else inkStroke(ctx, pts, seedOf(1, key(c), pi, boil), col, lw, unit, easeIO(p));
+        });
+        if (showNodes) {
+          const cp = c < j ? 1 : (f - lineEnd) / (circleEnd - lineEnd);
+          const np = pt(c, cm.l);
+          if (cp > 0 && c >= lo + 0.4) nodes.push([np[0], np[1], cm.ci < 0 ? C.main : lc[cm.ci], easeIO(Math.min(1, cp)), seedOf(3, key(c), boil), arrive]);
+        }
+      }
+    }
+
+    if (P.glow) {                                                     // halo after the newest circle is finished
+      const cm = G.commits[((j % N) + N) % N], e = (f - circleEnd) / (1 - circleEnd);
+      if (e > 0) {
+        ctx.fillStyle = cm.ci < 0 ? C.main : lc[cm.ci];
+        ctx.globalAlpha = 0.2 * Math.sin(Math.PI * Math.min(1, e));
+        const hp = pt(j, cm.l); ctx.beginPath(); ctx.arc(hp[0], hp[1], nr * (1.5 + e * 1.4), 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    for (const [x, y, col, p, sd, arrive] of nodes) {
+      if (P.node === "fill" || P.node === "target") {
+        const q = (p - 0.6) / 0.4;
+        if (q > 0) {
+          ctx.fillStyle = col; ctx.globalAlpha = 0.92;
+          ctx.beginPath(); ctx.arc(x, y, nr * (P.node === "fill" ? 0.95 : 0.4) * smooth(q), 0, Math.PI * 2); ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      }
+      ctx.strokeStyle = col;
+      const pts = circlePts(x, y, nr, sd, arrive);
+      for (let k = 0; k < P.passes; k++) {
+        ctx.globalAlpha = k ? 0.4 : 1;
+        ctx.lineWidth = Math.min(lw, nr) * (k ? 0.55 : 1);
+        strokePartial(ctx, k ? wobble(pts, sd + 77, P.wob * 0.5, unit) : pts, p);
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    if (P.fade && orbit) {
+      if (ctx.createConicGradient) {
+        const g = ctx.createConicGradient(ang(lo), ocx, ocy);
+        g.addColorStop(0, C.bg); g.addColorStop(Math.min(0.3, P.trail * 0.35), hexA(C.bg, 0)); g.addColorStop(1, hexA(C.bg, 0));
+        ctx.fillStyle = g; ctx.fillRect(-reach, -reach, W + 2 * reach, H + 2 * reach);
+      }
+    } else if (P.fade) {
+      const fw = Math.max(1, Math.min(headX * 0.35, dx * 3.5));
+      const g = ctx.createLinearGradient(0, 0, fw, 0);
+      g.addColorStop(0, C.bg); g.addColorStop(1, hexA(C.bg, 0));
+      ctx.fillStyle = g; ctx.fillRect(0, -reach, fw, Wd + 2 * reach);
+      ctx.fillStyle = C.bg; ctx.fillRect(-reach, -reach, reach + 0.5, Wd + 2 * reach);
+    }
+  }
+  function inkRange(ctx, pts, seed, color, lw, unit, lo) {
+    ctx.strokeStyle = color;
+    for (let k = 0; k < P.passes; k++) {
+      ctx.globalAlpha = k ? 0.4 : 1; ctx.lineWidth = lw * (k ? 0.55 : 1);
+      strokeRange(ctx, wobble(pts, seed + k * 131, P.wob * (k ? 1.25 : 1), unit), lo, Infinity);
+    }
+    ctx.globalAlpha = 1;
+  }
+  function grainPass(ctx, W, H) {
+    if (P.grain > 0) {
+      ctx.save();
+      if (P.frame !== "none") { framePath(ctx, W, H); ctx.clip(); }
+      ctx.globalCompositeOperation = "multiply"; ctx.globalAlpha = P.grain;
+      ctx.fillStyle = ctx.createPattern(grain, "repeat"); ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+  }
+
+  // ---------- reveal modes ----------
+  // Fan-out, release train and orbit are drawn by a moving pen front: a pattern is a set of links (polylines
+  // in column / lane units) plus commits, and everything behind the pen is inked. The pen advances one column
+  // per step (or drifts), and the pattern tiles end to end, so the loop returns exactly to its first frame.
+  const easeInv = y => y <= 0 ? 0 : y >= 1 ? 1 : y < 0.5 ? Math.sqrt(y / 2) : 1 - Math.sqrt(2 * (1 - y)) / 2;
+  function linkPts(x0, l0, x1, l1, kind, bl) {
+    const st = 0.08;
+    if (kind === "line" || l0 === l1) return seg(x0, l0, x1, l1, st);
+    bl = Math.min(bl || 1, x1 - x0);
+    if (kind === "fork") {
+      const p = bend(x0, l0, x0 + bl, l1, true, st);
+      return x1 > x0 + bl + 1e-6 ? p.concat(seg(x0 + bl, l1, x1, l1, st).slice(1)) : p;
+    }
+    const b = bend(x1 - bl, l0, x1, l1, false, st);
+    return x1 - bl > x0 + 1e-6 ? seg(x0, l0, x1 - bl, l0, st).concat(b.slice(1)) : b;
+  }
+  function addLink(S, x0, l0, x1, l1, kind, ci, bl) { S.links.push({ x0, x1, ci, pts: linkPts(x0, l0, x1, l1, kind, bl) }); }
+  // a step history from generate() as links; prevBase is the column the base lane arrives from
+  function addSteps(S, commits, off, upto, baseCi, mapCi, prevBase) {
+    for (let c = 0; c < upto; c++) {
+      const cm = commits[c], x = off + c, ci = cm.ci < 0 ? baseCi : mapCi(cm.ci);
+      S.nodes.push({ x, l: cm.l, ci });
+      for (const pa of cm.parents) {
+        if (pa.type === "main") addLink(S, c === 0 ? prevBase : off + pa.c, 0, x, 0, "line", baseCi);
+        else if (pa.type === "lane") addLink(S, off + pa.c, cm.l, x, cm.l, "line", ci);
+        else if (pa.type === "fork") addLink(S, off + pa.c, 0, x, cm.l, "fork", ci);
+        else addLink(S, off + pa.c, pa.l, x, 0, "merge", mapCi(pa.ci));
+      }
+    }
+  }
+  function bloomScene() {
+    const S = { links: [], nodes: [], shift: 0 }, K = Math.max(2, Math.min(8, P.branches | 0));
+    let off = 0;
+    for (let r = 0; r < P.reps; r++) {
+      const rnd = mulberry32((P.seed + 1000 * r) * 7919 + 29);
+      const Wb = (P.blen | 0) + 3, fl = Math.min(1.5, Wb / 2 - 0.6), end = off + Wb;
+      S.nodes.push({ x: off, l: 0, ci: -1 });
+      for (let b = 0; b < K; b++) {
+        const l = LANE_ORDER[b], ci = b % 4, n = 1 + Math.floor(rnd() * P.blen);
+        const a = off + fl + 0.3, z = end - fl - 0.3, xs = [];
+        for (let i = 0; i < n; i++) xs.push((n === 1 ? (a + z) / 2 : a + (z - a) * i / (n - 1)) + (rnd() - 0.5) * Math.min(0.35, (z - a) / (n + 1)));
+        xs.forEach(x => S.nodes.push({ x, l, ci }));
+        addLink(S, off, 0, xs[0], l, "fork", ci, fl);
+        for (let i = 1; i < n; i++) addLink(S, xs[i - 1], l, xs[i], l, "line", ci);
+        addLink(S, xs[n - 1], l, end, 0, "merge", ci, fl);
+      }
+      let px = off;
+      if (rnd() < 0.6) { const mx = off + Wb / 2; S.nodes.push({ x: mx, l: 0, ci: -1 }); addLink(S, px, 0, mx, 0, "line", -1); px = mx; }
+      addLink(S, px, 0, end, 0, "line", -1);
+      S.nodes.push({ x: end, l: 0, ci: -1, tag: true }, { x: end + 1, l: 0, ci: -1 });
+      addLink(S, end, 0, end + 1, 0, "line", -1);
+      addLink(S, end + 1, 0, end + 2, 0, "line", -1);
+      off = end + 2;
+    }
+    S.Wt = off; S.maxLane = Math.ceil(K / 2);
+    return S;
+  }
+  function flowScene() {
+    const N = P.period | 0, F = Math.max(1, Math.min(3, P.lanes | 0)), ML = 1.25, R = P.reps;
+    const S = { links: [], nodes: [], shift: (ML - F) / 2 }, Wt = N * R, pats = [];
+    for (let r = 0; r < R; r++) pats.push(generate(r, { laneOrder: [-1, -2, -3].slice(0, F), E: N - 1 }));
+    pats.forEach((g, r) => {
+      const off = r * N, prev = r ? (r - 1) * N + pats[r - 1].lastMain : (R - 1) * N + pats[R - 1].lastMain - Wt;
+      addSteps(S, g.commits, off, N - 1, 0, ci => 1 + ci % 3, prev);
+      const rel = off + N - 1;
+      S.nodes.push({ x: rel, l: ML, ci: -1, tag: true });
+      addLink(S, off + g.lastMain, 0, rel, ML, "merge", 0);
+      addLink(S, rel - N, ML, rel, ML, "line", -1);
+    });
+    S.Wt = Wt; S.maxLane = Math.max(ML, F);
+    return S;
+  }
+  function orbitScene() {
+    const N = P.period | 0, R = P.reps, S = { links: [], nodes: [], shift: 0 }, Wt = N * R, pats = [];
+    for (let r = 0; r < R; r++) pats.push(generate(r));
+    pats.forEach((g, r) => {
+      const prev = r ? (r - 1) * N + pats[r - 1].lastMain : (R - 1) * N + pats[R - 1].lastMain - Wt;
+      addSteps(S, g.commits, r * N, N, -1, ci => ci, prev);
+    });
+    S.Wt = Wt; S.maxLane = P.lanes >= 3 ? 2 : 1;
+    return S;
+  }
+  function buildScene() { return P.mode === "bloom" ? bloomScene() : P.mode === "flow" ? flowScene() : orbitScene(); }
+
+  // stroke the part of a polyline whose world x (third coordinate, non-decreasing) lies in [lo, hi]
+  function strokeRange(ctx, pts, lo, hi) {
+    const n = pts.length;
+    if (n < 2 || pts[n - 1][2] < lo || pts[0][2] > hi) return;
+    const at = (a, b, z) => { const u = (z - a[2]) / ((b[2] - a[2]) || 1); return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]; };
+    let i = 0;
+    while (i < n && pts[i][2] < lo) i++;
+    const s0 = i > 0 ? at(pts[i - 1], pts[i], lo) : pts[0];
+    ctx.beginPath(); ctx.moveTo(s0[0], s0[1]);
+    for (; i < n; i++) {
+      if (pts[i][2] > hi) { const e = i > 0 ? at(pts[i - 1], pts[i], hi) : pts[i]; ctx.lineTo(e[0], e[1]); break; }
+      ctx.lineTo(pts[i][0], pts[i][1]);
+    }
+    ctx.stroke();
+  }
+  function drawNode(ctx, x, y, col, p, sd, arrive, r, lw) {
+    if (P.node === "fill" || P.node === "target") {
+      const q = (p - 0.6) / 0.4;
+      if (q > 0) {
+        ctx.fillStyle = col; ctx.globalAlpha = 0.92;
+        ctx.beginPath(); ctx.arc(x, y, r * (P.node === "fill" ? 0.95 : 0.4) * smooth(q), 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+    }
+    ctx.strokeStyle = col;
+    const pts = circlePts(x, y, r, sd, arrive), unit = r / P.nsize;
+    for (let k = 0; k < P.passes; k++) {
+      ctx.globalAlpha = k ? 0.4 : 1;
+      ctx.lineWidth = Math.min(lw, r) * (k ? 0.55 : 1);
+      strokePartial(ctx, k ? wobble(pts, sd + 77, P.wob * 0.5, unit) : pts, p);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function paintReveal(ctx, W, H, t, { L, Wd, unit, tilt, reach }) {
+    const S = scene, C = P.col, lc = [C.b1, C.b2, C.b3, C.b4], Wt = S.Wt;
+    const colOf = ci => ci < 0 ? C.main : lc[ci % 4];
+    const orbit = P.mode === "orbit", stepped = P.cam !== "steady", D = P.draw;
+    const ph = t / P.dur, sc = (ph - Math.floor(ph)) * Wt;
+    const j = Math.floor(sc), f = sc - j;
+    const pen = stepped ? j + easeIO(f / D) : sc;                     // world column the pen has reached
+    const reachS = x => { if (!stepped) return x; const k = Math.ceil(x - 1e-9) - 1; return k + D * easeInv(x - k); };
+    const cd = stepped ? Math.max(0.25, (1 - D) * 0.85) : 0.45;       // how long a commit circle takes, in steps
+    const lw = P.lw * unit, nr = P.nsize * unit;
+    const showNodes = P.node !== "none", gap = showNodes ? nr + lw * 0.45 : 0;
+    const boil = P.boil > 0 ? Math.floor(sc * P.boil) : 0;
+    let map, lo, ang, cx = 0, cy = 0, dx = 0, headX = 0;
+    if (orbit) {
+      const m = Math.min(W, H), ml = Math.max(1, S.maxLane), dyE = Math.min(P.dy * unit, 0.09 * m / ml), R0 = 0.42 * m - ml * dyE;
+      cx = W / 2; cy = H / 2;
+      const rot = P.cam === "page" || P.cam === "glide" ? 0 : pen;
+      ang = x => -Math.PI / 2 + (x - rot) / Wt * Math.PI * 2;
+      map = (x, l) => { const a = ang(x), r = R0 + l * dyE; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
+      lo = pen - P.trail * Wt;
+    } else {
+      dx = P.dx * unit; headX = L * P.head;
+      const ml = Math.max(1, S.maxLane), dyE = P.mode === "bloom" ? Math.min(P.dy * unit, Wd * 0.4 / ml) : P.dy * unit;
+      let cam = pen;
+      if (P.cam === "page" || P.cam === "glide") {
+        const K = P.cam === "glide" ? 1 : jumpFor(Wt), base = Math.floor(j / K) * K + K - 1;
+        cam = base + 1 + (j === base ? K * smooth((f - D) / (1 - D)) : 0);
+      }
+      const mid = Wd / 2;
+      map = (x, l) => [headX + (x - cam) * dx, mid - (l - S.shift) * dyE];
+      lo = cam - (headX + reach * tilt + Math.abs(P.center) * reach) / dx - 2;
+    }
+
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    const nodes = [];
+    for (let T = Math.floor(lo / Wt) - 1; T <= Math.floor(pen / Wt); T++) {
+      const o = T * Wt;
+      S.links.forEach((k, i) => {
+        if (k.x1 + o < lo || k.x0 + o > pen) return;
+        let pts = k.pts.map(([x, l]) => { const q = map(x + o, l); q.push(x + o); return q; });
+        if (gap) pts = trim(pts, gap, gap);
+        if (pts.length < 2) return;
+        ctx.strokeStyle = colOf(k.ci);
+        for (let q = 0; q < P.passes; q++) {
+          ctx.globalAlpha = q ? 0.4 : 1; ctx.lineWidth = lw * (q ? 0.55 : 1);
+          strokeRange(ctx, wobble(pts, seedOf(5, i, boil) + q * 131, P.wob * (q ? 1.25 : 1), unit), lo, pen);
+        }
+        ctx.globalAlpha = 1;
+      });
+      for (const n of S.nodes) {
+        const x = n.x + o;
+        if (x < lo) continue;
+        const sx = reachS(x), cp = (sc - sx) / cd;
+        if (cp <= 0) continue;
+        const p0 = map(x, n.l), pb = map(x - 0.3, n.l);
+        nodes.push([p0[0], p0[1], colOf(n.ci), easeIO(Math.min(1, cp)), seedOf(6, Math.round(n.x * 100), Math.round(n.l * 10), boil),
+          Math.atan2(pb[1] - p0[1], pb[0] - p0[0]), nr * (n.tag ? 1.12 : 1), (sc - sx - cd) / 0.8]);
+      }
+    }
+    for (const [x, y, col, p, sd, arrive, r, e] of nodes) {
+      if (P.glow && e > 0 && e < 1) {
+        ctx.fillStyle = col; ctx.globalAlpha = 0.2 * Math.sin(Math.PI * e);
+        ctx.beginPath(); ctx.arc(x, y, r * (1.5 + e * 1.4), 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+      if (showNodes) drawNode(ctx, x, y, col, p, sd, arrive, r, lw);
+    }
+
+    if (P.fade) {
+      if (orbit) {
+        if (ctx.createConicGradient) {
+          const g = ctx.createConicGradient(ang(lo), cx, cy);
+          g.addColorStop(0, C.bg); g.addColorStop(Math.min(0.3, P.trail * 0.35), hexA(C.bg, 0)); g.addColorStop(1, hexA(C.bg, 0));
+          ctx.fillStyle = g; ctx.fillRect(-reach, -reach, W + 2 * reach, H + 2 * reach);
+        }
+      } else {
+        const fw = Math.max(1, Math.min(headX * 0.35, dx * 3.5));
+        const g = ctx.createLinearGradient(0, 0, fw, 0);
+        g.addColorStop(0, C.bg); g.addColorStop(1, hexA(C.bg, 0));
+        ctx.fillStyle = g; ctx.fillRect(0, -reach, fw, Wd + 2 * reach);
+        ctx.fillStyle = C.bg; ctx.fillRect(-reach, -reach, reach + 0.5, Wd + 2 * reach);
+      }
+    }
+  }
+  function hexA(h, a) { const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; }
+
+  // ---------- preview ----------
+  const view = $("view"), vctx = view.getContext("2d"), box = $("box");
+  function exportSize() { return $("res").value.split("x").map(Number); }
+  function fit() {
+    const [w, h] = exportSize();
+    box.style.aspectRatio = w + " / " + h;
+    const maxH = Math.min(window.innerHeight * 0.7, 720);
+    box.style.maxWidth = Math.max(220, maxH * w / h) + "px";
+    const r = view.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    view.width = Math.max(2, Math.round(r.width * dpr)); view.height = Math.max(2, Math.round(r.height * dpr));
+  }
+  new ResizeObserver(() => { fit(); draw(); }).observe(box);
+
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let playing = !reduce, t = 0, last = performance.now(), scrubbing = false;
+  function draw() { if (graph) paint(vctx, view.width, view.height, t); updateTime(); }
+  function updateTime() {
+    $("time").textContent = t.toFixed(2) + " / " + P.dur.toFixed(1) + "s";
+    if (!scrubbing) $("scrub").value = Math.round(t / P.dur * 1000);
+  }
+  function tick(now) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (playing && !scrubbing) { t = (t + dt * P.speed) % P.dur; draw(); }
+    requestAnimationFrame(tick);
+  }
+  function setPlaying(v) {
+    playing = v;
+    $("play").setAttribute("aria-label", v ? "Pause" : "Play");
+    $("ico").innerHTML = v
+      ? '<rect x="2" y="1" width="3.5" height="12" fill="currentColor"/><rect x="8.5" y="1" width="3.5" height="12" fill="currentColor"/>'
+      : '<path d="M3 1.5 L12.5 7 L3 12.5 Z" fill="currentColor"/>';
+  }
+  $("play").addEventListener("click", () => setPlaying(!playing));
+  document.addEventListener("keydown", e => {
+    if (e.key === " " && !e.altKey && !e.ctrlKey && !e.metaKey && !/INPUT|SELECT|BUTTON|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); setPlaying(!playing); }
+  });
+  $("scrub").addEventListener("pointerdown", () => scrubbing = true);
+  window.addEventListener("pointerup", () => scrubbing = false);
+  $("scrub").addEventListener("input", e => { t = (e.target.value / 1000) * P.dur; paint(vctx, view.width, view.height, t); updateTime(); });
+
+  document.querySelectorAll("input, select").forEach(el => el.id !== "scrub" && el.addEventListener("input", () => {
+    if (el.id.startsWith("c-") && el.id !== "c-outer") markCustom();
+    if (el.id === "mode" && el.value === "bloom" && +$("branches").value < 4) $("branches").value = 5;
+    read(); if (el.id === "res") fit(); t = Math.min(t, P.dur - 1e-6); draw();
+  }));
+  const shuffle = () => { $("seed").value = Math.floor(Math.random() * 100000); read(); draw(); };
+  $("shuffle").addEventListener("click", shuffle);
+  $("shuffle2").addEventListener("click", shuffle);
+
+  // palettes
+  const sw = $("swatches");
+  function applyPalette(name) {
+    palette = name;
+    PALETTES[name].forEach((c, i) => $("c-" + CKEYS[i]).value = c);
+    sw.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.p === name)));
+  }
+  function markCustom() { sw.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", "false")); }
+  for (const [name, cols] of Object.entries(PALETTES)) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "swatch"; b.dataset.p = name;
+    b.setAttribute("aria-label", name + " palette"); b.title = name;
+    b.innerHTML = cols.map((c, i) => `<i style="background:${c};flex:${i === 0 ? 2 : 1}"></i>`).join("");
+    b.addEventListener("click", () => { applyPalette(name); read(); draw(); });
+    sw.appendChild(b);
+  }
+
+  // ---------- export ----------
+  let cancelled = false, lastFile = null;
+  // Downloads go through a plain <a download>, which also works inside the tools iframe.
+  const downloads = { save: async ({ filename, data }) => {
+    const url = URL.createObjectURL(data), a = document.createElement("a");
+    a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } };
+
+  const bitrateFor = (w, h, fps) => Math.round(Math.min(40e6, Math.max(4e6, w * h * fps * 0.12)));
+  function estimate() {
+    const [w, h] = exportSize(), fps = +$("fps").value, secs = P.dur * P.loops;
+    $("est").textContent = `${secs.toFixed(1)} s · ${Math.round(secs * fps)} frames · up to ${(bitrateFor(w, h, fps) * secs / 8e6).toFixed(1)} MB`;
+  }
+  const setStatus = (msg, warn) => { $("status").textContent = msg; $("status").classList.toggle("warn", !!warn); };
+
+  async function pickCodec(w, h, fps, bitrate) {
+    const tries = [
+      ...["avc1.640034", "avc1.640033", "avc1.64002a", "avc1.640028", "avc1.4d0034", "avc1.4d0028", "avc1.42e034", "avc1.42001f"]
+        .map(codec => ({ mux: "avc", codec, extra: { avc: { format: "avc" } } })),
+      { mux: "vp9", codec: "vp09.00.41.08" }, { mux: "vp9", codec: "vp09.00.10.08" },
+      { mux: "av1", codec: "av01.0.08M.08" }, { mux: "av1", codec: "av01.0.04M.08" },
+    ];
+    for (const c of tries) {
+      const cfg = { codec: c.codec, width: w, height: h, bitrate, framerate: fps, ...(c.extra || {}) };
+      try { const r = await VideoEncoder.isConfigSupported(cfg); if (r.supported) return { config: r.config, mux: c.mux }; } catch {}
+    }
+    return null;
+  }
+  const baseName = () => { const [w, h] = exportSize(); return `commit-graph-${P.mode}-${w}x${h}-seed${P.seed}`; };
+
+  async function exportMp4() {
+    if (!("VideoEncoder" in window) || !window.Mp4Muxer) { setStatus("This browser can't encode MP4 here. Open the page in a current Chrome, Edge, Firefox or Safari.", true); return; }
+    const [w, h] = exportSize(), fps = +$("fps").value;
+    const total = Math.round(P.dur * P.loops * fps);
+    const pick = await pickCodec(w, h, fps, bitrateFor(w, h, fps));
+    if (!pick) { setStatus(`No video encoder for ${w}×${h} at ${fps} fps in this browser. Try a smaller size or frame rate.`, true); return; }
+    cancelled = false;
+    $("export").disabled = true; $("cancel").hidden = false; $("prog").style.width = "0";
+    const wasPlaying = playing; setPlaying(false);
+    setStatus("Rendering frames…");
+    const canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext("2d", { alpha: false });
+    const muxer = new Mp4Muxer.Muxer({ target: new Mp4Muxer.ArrayBufferTarget(), video: { codec: pick.mux, width: w, height: h, frameRate: fps }, fastStart: "in-memory" });
+    let encErr = null;
+    const encoder = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: e => encErr = e });
+    encoder.configure(pick.config);
+    const start = performance.now();
+    try {
+      for (let k = 0; k < total; k++) {
+        if (cancelled || encErr) break;
+        paint(ctx, w, h, (k / fps) % P.dur);
+        const frame = new VideoFrame(canvas, { timestamp: Math.round(k * 1e6 / fps), duration: Math.round(1e6 / fps) });
+        encoder.encode(frame, { keyFrame: k % (fps * 5) === 0 });
+        frame.close();
+        while (encoder.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 4));
+        if (k % 4 === 0) {
+          $("prog").style.width = ((k + 1) / total * 100).toFixed(1) + "%";
+          const el = (performance.now() - start) / 1000, rem = el / (k + 1) * (total - k - 1);
+          setStatus(`Encoding frame ${k + 1} of ${total} · about ${Math.ceil(rem)} s left`);
+          await new Promise(r => setTimeout(r, 0));
+        }
+      }
+      if (encErr) throw encErr;
+      if (cancelled) { encoder.close(); setStatus("Export cancelled."); return; }
+      await encoder.flush(); encoder.close(); muxer.finalize();
+      const buf = muxer.target.buffer;
+      $("prog").style.width = "100%";
+      const name = `${baseName()}-${fps}fps-loop.mp4`;
+      lastFile = { name, blob: new Blob([buf], { type: "video/mp4" }) };
+      $("out").src = URL.createObjectURL(lastFile.blob); $("result").hidden = false; $("out").play().catch(() => {});
+      $("outmeta").textContent = `${name} · ${(buf.byteLength / 1e6).toFixed(1)} MB · ${{ avc: "H.264", vp9: "VP9", av1: "AV1" }[pick.mux]}`;
+      await saveFile(lastFile);
+    } catch (e) {
+      try { encoder.close(); } catch {}
+      setStatus("Export failed: " + (e && e.message || e) + ". Try a smaller size or frame rate.", true);
+    } finally {
+      $("export").disabled = false; $("cancel").hidden = true;
+      if (wasPlaying) setPlaying(true);
+    }
+  }
+
+  async function exportPng() {
+    const [w, h] = exportSize();
+    const canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h;
+    paint(canvas.getContext("2d"), w, h, t);
+    const blob = await new Promise(r => canvas.toBlob(r, "image/png"));
+    await saveFile({ name: `${baseName()}-t${t.toFixed(2)}.png`, blob });
+  }
+
+  async function saveFile(file) {
+    if (!file) return;
+    if (!downloads) { setStatus("Done. Saving isn't available in this view" + (file.name.endsWith(".mp4") ? ", so the clip is shown below." : "."), true); return; }
+    setStatus("Downloading " + file.name + "…");
+    try { await downloads.save({ filename: file.name, data: file.blob }); setStatus("Saved " + file.name + "."); }
+    catch (e) {
+      const code = e && e.code;
+      if (code === "declined") setStatus("Save skipped.");
+      else if (code === "rate_limited") setStatus("Another save prompt is open. Try again in a moment.", true);
+      else if (code === "too_large") setStatus("That file is too large to save here. Try a smaller size or fewer loops.", true);
+      else setStatus("Saving isn't available in this view.", true);
+    }
+  }
+  $("export").addEventListener("click", exportMp4);
+  $("png").addEventListener("click", exportPng);
+  $("cancel").addEventListener("click", () => cancelled = true);
+  $("save").addEventListener("click", () => saveFile(lastFile));
+
+  // ---------- boot ----------
+  applyPalette(palette); read(); fit(); setPlaying(playing); draw();
+  requestAnimationFrame(n => { last = n; tick(n); });
+})();
+</script>
+</body>
+</html>
