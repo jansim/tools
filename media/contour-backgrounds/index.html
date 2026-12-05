@@ -145,6 +145,13 @@ input[type=text],input[type=number],select{border-color:var(--rule-strong);borde
 .readout{color:var(--faint)}
 .readout b{color:var(--ink);font-weight:400}
 .status.err{color:#B3261E}
+.suggest em{font-style:normal;color:var(--faint)}
+.viewbar{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 16px}
+.viewbar .seg{width:200px}
+.map-attr{position:absolute;right:0;bottom:0;padding:2px 6px;background:rgba(255,255,255,.85);font-size:11px;line-height:1.4;color:#333;border-top-left-radius:4px}
+.map-attr a{color:inherit}
+.sheet.map .handle{display:none}
+#map-note{max-width:90%;white-space:normal;text-align:center}
 </style>
 </head>
 <body>
@@ -174,7 +181,7 @@ input[type=text],input[type=number],select{border-color:var(--rule-strong);borde
 
       <div id="real-controls" hidden style="display:flex;flex-direction:column;gap:11px">
         <form class="inline" id="place-form">
-          <input type="text" id="place" placeholder="Place name or 46.5, 9.8" aria-label="Place name or coordinates" autocomplete="off" spellcheck="false">
+          <input type="text" id="place" placeholder="Search any place, or 46.5, 9.8" aria-label="Search a place or enter coordinates" autocomplete="off" spellcheck="false">
           <button type="submit" class="btn primary" id="place-go">Go</button>
         </form>
         <div class="suggest" id="suggest"></div>
@@ -183,7 +190,7 @@ input[type=text],input[type=number],select{border-color:var(--rule-strong);borde
         <canvas id="worldmap" width="640" height="320" role="img" aria-label="World map. Click to move the view."></canvas>
         <div class="row"><label for="r-width">View width</label><input type="range" id="r-width" min="0" max="1" step="0.001"><output id="r-width-o"></output></div>
         <label class="check"><input type="checkbox" id="r-sea"> Draw the sea floor too</label>
-        <p class="hint">Elevation from <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">AWS Terrain Tiles</a> (SRTM, ETOPO1, GMTED and <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">others</a>), loaded for the area in view.</p>
+        <p class="hint">Search by <a href="https://photon.komoot.io/" target="_blank" rel="noopener">Photon</a> (OpenStreetMap data). Switch the preview to <b>Map</b> to check the place, then back to <b>Lines</b>. Elevation from <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noopener">AWS Terrain Tiles</a> (SRTM, ETOPO1, GMTED and <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">others</a>), loaded for the area in view.</p>
       </div>
       <p class="hint">Drag the preview to move around. Scroll or double-click to zoom in, Shift + double-click to zoom out. Drag a corner of the preview to change its shape.</p>
     </section>
@@ -231,6 +238,13 @@ input[type=text],input[type=number],select{border-color:var(--rule-strong);borde
   </aside>
 
   <main class="stage">
+    <div class="viewbar" id="viewbar" hidden>
+      <div class="seg" role="group" aria-label="Preview shows">
+        <button type="button" id="v-lines" aria-pressed="true">Lines</button>
+        <button type="button" id="v-map" aria-pressed="false">Map</button>
+      </div>
+      <label class="check" id="map-lines-wrap" hidden><input type="checkbox" id="map-lines" checked> Lines on top</label>
+    </div>
     <div class="frame" id="frame">
       <div class="sheet" id="sheet">
         <canvas id="view" aria-label="Background preview"></canvas>
@@ -239,6 +253,8 @@ input[type=text],input[type=number],select{border-color:var(--rule-strong);borde
         <span class="handle" data-c="sw" aria-hidden="true"></span>
         <span class="handle" data-c="se" aria-hidden="true"></span>
         <div class="dims" id="dims" hidden></div>
+        <div class="busy" id="map-note" hidden></div>
+        <div class="map-attr" id="map-attr" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a></div>
       </div>
       <div class="busy" id="busy" hidden>Loading elevation…</div>
     </div>
@@ -715,6 +731,7 @@ function paint(){
   fitCanvas();
   const cw=view.width,ch=view.height;
   vctx.setTransform(1,0,0,1,0,0);vctx.fillStyle=S.bg;vctx.fillRect(0,0,cw,ch);
+  if(S.mode==="real"&&mapView){paintMap(cw,ch);return}
   if(!G)return;
   const T=mapping(G.P,viewParams(S));if(!T)return;
   const sx=cw/S.outW,sy=ch/S.outH;
@@ -774,10 +791,10 @@ function loadWorld(){
 }
 
 /* ---------- places ---------- */
-let sampleFn=null,downloads=null;
+let downloads=null;
 function goPlace(p){
   Object.assign(S.real,{name:p[0],lat:p[1],lon:p[2],widthKm:clamp(p[3],KM_MIN,KM_MAX),sea:!!p[4]});
-  $("place").value=p[0];$("suggest").innerHTML="";setStatus("place-status","");
+  $("place").value=p[0];clearSuggest();setStatus("place-status","");
   syncUI();schedule("field");
 }
 function matches(q){
@@ -785,41 +802,161 @@ function matches(q){
   const a=PLACES.filter(p=>p[0].toLowerCase().startsWith(q)),b=PLACES.filter(p=>!a.includes(p)&&p[0].toLowerCase().includes(q));
   return a.concat(b).slice(0,5);
 }
-function showSuggest(){
-  const box=$("suggest");box.innerHTML="";
-  for(const p of matches($("place").value)){
-    const b=document.createElement("button");b.type="button";
-    b.innerHTML="<span>"+esc(p[0])+"</span><small>"+fmtCoord(p[1],p[2])+"</small>";
-    b.addEventListener("click",()=>goPlace(p));box.appendChild(b);
+function parseCoords(q){
+  const m=q.match(/^\s*(-?\d+(?:\.\d+)?)\s*°?\s*([NSns])?[\s,;]+(-?\d+(?:\.\d+)?)\s*°?\s*([EWew])?\s*$/);
+  if(!m)return null;
+  let lat=parseFloat(m[1]),lon=parseFloat(m[3]);
+  if(m[2]&&/s/i.test(m[2]))lat=-lat;if(m[4]&&/w/i.test(m[4]))lon=-lon;
+  return{lat,lon,ok:Math.abs(lat)<=90&&Math.abs(lon)<=180};
+}
+
+/* free-text search: Photon by komoot (OpenStreetMap data), keyless and CORS-enabled. Built-in places
+   show instantly; search results are added below them as they arrive. */
+const GEO_URL="https://photon.komoot.io/api/";
+const geoCache=new Map();let geoCtl=null,geoTimer=0;
+// a view width that frames the result: from its bounding box when it has one, else from its kind
+function widthFor(p,lat){
+  if(Array.isArray(p.extent)&&p.extent.length===4){
+    const [w,n,e,so]=p.extent,kmW=Math.abs(e-w)*111.32*Math.max(.05,Math.cos(lat*Math.PI/180)),kmH=Math.abs(n-so)*110.574;
+    return clamp(Math.max(kmW,kmH*S.outW/S.outH)*1.3,KM_MIN,KM_MAX);
   }
+  const by={country:1500,state:450,county:200,city:120};
+  return by[p.type]||KM_MIN;
+}
+function geocode(q){
+  const key=q.toLowerCase();
+  if(geoCache.has(key))return geoCache.get(key);
+  const pr=fetch(GEO_URL+"?limit=6&lang=en&q="+encodeURIComponent(q)).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).then(j=>{
+    const out=[];
+    for(const f of j.features||[]){
+      const g=f.geometry,p=f.properties||{};if(!g||g.type!=="Point"||!p.name)continue;
+      const [lon,lat]=g.coordinates;if(!isFinite(lat)||!isFinite(lon))continue;
+      const ctx=[p.city,p.state,p.country].filter((x,i,a)=>x&&x!==p.name&&a.indexOf(x)===i).slice(-2).join(", ");
+      const water=p.osm_key==="place"&&/^(ocean|sea)$/.test(p.osm_value)||p.osm_key==="natural"&&/^(bay|strait|water)$/.test(p.osm_value);
+      const place=[p.name.slice(0,60),lat,lon,widthFor(p,lat),water||S.real.sea];
+      if(!out.some(o=>o.p[0]===place[0]&&Math.abs(o.p[1]-lat)<.5&&Math.abs(o.p[2]-lon)<.5))out.push({p:place,sub:ctx});
+    }
+    return out;
+  });
+  geoCache.set(key,pr);pr.catch(()=>geoCache.delete(key));
+  return pr;
+}
+let sugg=[];
+function clearSuggest(){clearTimeout(geoTimer);if(geoCtl){geoCtl.abort();geoCtl=null}sugg=[];$("suggest").innerHTML=""}
+function renderSuggest(){
+  const box=$("suggest");box.innerHTML="";
+  for(const it of sugg){
+    const b=document.createElement("button");b.type="button";
+    b.innerHTML="<span>"+esc(it.p[0])+(it.sub?' <em>'+esc(it.sub)+'</em>':"")+"</span><small>"+fmtCoord(it.p[1],it.p[2])+"</small>";
+    b.addEventListener("click",()=>goPlace(it.p));box.appendChild(b);
+  }
+}
+function showSuggest(){
+  const q=$("place").value.trim();
+  clearTimeout(geoTimer);if(geoCtl){geoCtl.abort();geoCtl=null}
+  sugg=parseCoords(q)?[]:matches(q).map(p=>({p,sub:""}));renderSuggest();
+  if(q.length<3||parseCoords(q))return;
+  const ctl=geoCtl={aborted:false,abort(){this.aborted=true}};
+  geoTimer=setTimeout(()=>geocode(q).then(res=>{
+    if(ctl.aborted||$("place").value.trim()!==q)return;
+    for(const r of res)if(!sugg.some(o=>o.p[0].toLowerCase()===r.p[0].toLowerCase()&&Math.abs(o.p[1]-r.p[1])<1&&Math.abs(o.p[2]-r.p[2])<1))sugg.push(r);
+    sugg=sugg.slice(0,8);renderSuggest();
+  },()=>{}),300);
 }
 async function submitPlace(){
   const q=$("place").value.trim();if(!q)return;
-  const m=q.match(/^\s*(-?\d+(?:\.\d+)?)\s*°?\s*([NSns])?[\s,;]+(-?\d+(?:\.\d+)?)\s*°?\s*([EWew])?\s*$/);
-  if(m){
-    let lat=parseFloat(m[1]),lon=parseFloat(m[3]);
-    if(m[2]&&/s/i.test(m[2]))lat=-lat;if(m[4]&&/w/i.test(m[4]))lon=-lon;
-    if(Math.abs(lat)<=90&&Math.abs(lon)<=180){goPlace([fmtCoord(lat,lon),lat,lon,S.real.widthKm,S.real.sea]);$("place").value=q;return}
+  const c=parseCoords(q);
+  if(c){
+    if(c.ok){goPlace([fmtCoord(c.lat,c.lon),c.lat,c.lon,S.real.widthKm,S.real.sea]);$("place").value=q;return}
     setStatus("place-status","Latitude runs from -90 to 90 and longitude from -180 to 180.",true);return;
   }
-  const hit=matches(q);
-  const exact=hit.find(p=>p[0].toLowerCase()===q.toLowerCase());
-  if(exact||(hit.length===1)){goPlace(exact||hit[0]);return}
-  if(!sampleFn){
-    if(hit.length){goPlace(hit[0]);return}
-    setStatus("place-status","That place is not in the built-in list. Enter coordinates such as 46.5, 9.8, or click the world map.",true);return;
-  }
-  setStatus("place-status","Looking up "+q+"…");$("place-go").disabled=true;
+  const hit=matches(q),exact=hit.find(p=>p[0].toLowerCase()===q.toLowerCase());
+  if(exact){goPlace(exact);return}
+  setStatus("place-status","Searching for "+q+"…");$("place-go").disabled=true;
   try{
-    const res=await sampleFn.json('Locate this place on Earth: "'+q.replace(/"/g,"'").slice(0,120)+'".\nReply with only a JSON object: {"found": boolean, "name": string, "lat": number, "lon": number, "width_km": number}.\nlat and lon are decimal degrees of the centre of the place (south and west negative). width_km is the east-west width of a map view that frames the whole place with a little margin, between 100 and 6000. name is the short common English name. If you do not recognise the place, set found to false.',{modelTier:"quick"});
-    const o=typeof res==="string"?JSON.parse(res):res;
-    if(!o||!o.found||!isFinite(o.lat)||!isFinite(o.lon)||Math.abs(o.lat)>90||Math.abs(o.lon)>180)throw {code:"notfound"};
-    goPlace([String(o.name||q).slice(0,60),+o.lat,+o.lon,+o.width_km||400,S.real.sea]);
-    setStatus("place-status","Placed by Claude. Drag the preview if the framing is off.");
+    const res=await geocode(q);
+    if(res.length)goPlace(res[0].p);
+    else if(hit.length)goPlace(hit[0]);
+    else setStatus("place-status","Could not find “"+q+"”. Try another spelling, or coordinates such as 46.5, 9.8.",true);
   }catch(e){
     if(hit.length)goPlace(hit[0]);
-    else setStatus("place-status",e&&e.code==="notfound"?"Could not find that place. Try another name, or coordinates such as 46.5, 9.8.":"The lookup did not go through. Try coordinates such as 46.5, 9.8, or click the world map.",true);
+    else setStatus("place-status","The place search did not go through. Check your connection, or enter coordinates such as 46.5, 9.8.",true);
   }finally{$("place-go").disabled=false}
+}
+
+/* ---------- map view: OpenStreetMap tiles by CARTO, reprojected into the preview's projection ----------
+   The preview is linear in longitude and latitude; map tiles are Web Mercator. Longitude maps linearly,
+   so the needed tiles are laid into a Mercator mosaic and copied over in thin horizontal bands, each
+   band at the Mercator position of its latitude. The map then lines up with the contours exactly. */
+let mapView=false,mapLines=true;
+const MAP_SUB="abcd",mapTiles=new Map();let mosaic=null;
+function mapTile(z,x,y){
+  const k=z+"/"+x+"/"+y;let t=mapTiles.get(k);
+  if(t){mapTiles.delete(k);mapTiles.set(k,t);return t}
+  const img=new Image();t={img,ok:false,err:false};
+  img.onload=()=>{t.ok=true;if(mapView)schedule("paint")};
+  img.onerror=()=>{t.err=true;if(mapView)schedule("paint")};
+  img.src="https://"+MAP_SUB[(x+y)&3]+".basemaps.cartocdn.com/rastertiles/voyager/"+z+"/"+x+"/"+y+".png";
+  mapTiles.set(k,t);
+  if(mapTiles.size>400)mapTiles.delete(mapTiles.keys().next().value);
+  return t;
+}
+const MAXLAT=85.0511,mercY=lat=>{const s=Math.sin(clamp(lat,-MAXLAT,MAXLAT)*Math.PI/180);return .5-Math.log((1+s)/(1-s))/(4*Math.PI)};
+function drawMap(ctx,cw,ch){
+  const P=viewParams(S),half=P.ax*P.outW/2,lonL=P.cx-half,lonR=P.cx+half;
+  const latAt=r=>P.cy+(r/ch*P.outH-P.outH/2)*P.ay;
+  const latT=Math.min(latAt(0),MAXLAT),latB=Math.max(latAt(ch),-MAXLAT);
+  const z=clamp(Math.round(Math.log2(cw*360/(256*(lonR-lonL)))-.2),0,18),n=1<<z,N=256*n;
+  const X0=(lonL+180)/360*N,X1=(lonR+180)/360*N,Y0=mercY(latT)*N,Y1=mercY(latB)*N;
+  const tx0=Math.floor(X0/256),tx1=Math.floor(X1/256),ty0=clamp(Math.floor(Y0/256),0,n-1),ty1=clamp(Math.floor(Y1/256),0,n-1);
+  const mw=(tx1-tx0+1)*256,mh=(ty1-ty0+1)*256;
+  if(!mosaic)mosaic=document.createElement("canvas");
+  if(mosaic.width!==mw||mosaic.height!==mh){mosaic.width=mw;mosaic.height=mh}
+  const m=mosaic.getContext("2d");m.fillStyle="#F2EFE9";m.fillRect(0,0,mw,mh);
+  let ok=0,err=0,all=0;
+  for(let ty=ty0;ty<=ty1;ty++)for(let tx=tx0;tx<=tx1;tx++){
+    const t=mapTile(z,((tx%n)+n)%n,ty);all++;
+    if(t.ok){m.drawImage(t.img,(tx-tx0)*256,(ty-ty0)*256);ok++}else if(t.err)err++;
+  }
+  ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle="#E3E1DC";ctx.fillRect(0,0,cw,ch);
+  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
+  const B=2,sx=X0-tx0*256,sw=X1-X0;
+  for(let r=0;r<ch;r+=B){
+    const r1=Math.min(r+B,ch),a=latAt(r),b=latAt(r1);
+    if(b>MAXLAT||a<-MAXLAT)continue;
+    const sy0=mercY(a)*N-ty0*256,sy1=mercY(b)*N-ty0*256;
+    if(sy1-sy0<=0)continue;
+    ctx.drawImage(mosaic,sx,sy0,sw,sy1-sy0,0,r,cw,r1-r);
+  }
+  return{ok,err,all};
+}
+function paintMap(cw,ch){
+  const st=drawMap(vctx,cw,ch);
+  if(G&&mapLines&&G.P.mode==="real"){
+    const T=mapping(G.P,viewParams(S));
+    if(T){
+      const sx=cw/S.outW,sy=ch/S.outH,k=Math.abs(sx*T.kx),dpr=Math.min(window.devicePixelRatio||1,2.5);
+      vctx.setTransform(sx*T.kx,0,0,sy*T.ky,sx*T.tx,sy*T.ty);
+      vctx.lineJoin="round";vctx.lineCap="round";vctx.strokeStyle="rgba(47,107,58,.8)";
+      vctx.lineWidth=1.1*dpr/k;vctx.stroke(G.pN);vctx.lineWidth=2*dpr/k;vctx.stroke(G.pI);
+      vctx.setTransform(1,0,0,1,0,0);
+    }
+  }
+  const note=$("map-note");
+  if(st.err&&!st.ok){note.hidden=false;note.textContent="The map did not load. Check your connection."}
+  else if(st.ok<st.all){note.hidden=false;note.textContent="Loading map…"}
+  else note.hidden=true;
+}
+function setMapView(on){
+  mapView=!!on;
+  $("v-lines").setAttribute("aria-pressed",String(!mapView));$("v-map").setAttribute("aria-pressed",String(mapView));
+  syncMapUI();schedule("paint");
+}
+function syncMapUI(){
+  const real=S.mode==="real",m=real&&mapView;
+  $("viewbar").hidden=!real;$("map-lines-wrap").hidden=!m;$("map-attr").hidden=!m;
+  if(!m)$("map-note").hidden=true;
+  sheet.classList.toggle("map",m);
 }
 
 /* ---------- export ---------- */
@@ -932,6 +1069,7 @@ function syncUI(){
   $("size").value=String(S.size);$("custom-size").hidden=S.size!==CUSTOM;
   $("out-w").value=S.outW;$("out-h").value=S.outH;
   if(real){loadWorld();if(!$("place").value)$("place").value=S.real.name||""}
+  syncMapUI();
 }
 function randomSeed(){
   const A=["north","stone","quiet","amber","high","lost","fox","iron","pale","wild","salt","silver","deep","far","moss","cold"],
@@ -960,7 +1098,20 @@ function build(){
   $("shuffle").addEventListener("click",()=>{S.gen.seed=randomSeed();S.gen.ox=S.gen.oy=0;syncUI();schedule("field")});
   $("seed").addEventListener("input",e=>{S.gen.seed=e.target.value.trim()||"x";schedule("field")});
   $("place").addEventListener("input",showSuggest);
-  $("place-form").addEventListener("submit",e=>{e.preventDefault();$("suggest").innerHTML="";submitPlace()});
+  $("place").addEventListener("keydown",e=>{
+    if(e.key==="ArrowDown"&&$("suggest").firstChild){e.preventDefault();$("suggest").firstChild.focus()}
+    else if(e.key==="Escape")clearSuggest();
+  });
+  $("suggest").addEventListener("keydown",e=>{
+    const b=e.target.closest("button");if(!b)return;
+    if(e.key==="ArrowDown"&&b.nextSibling){e.preventDefault();b.nextSibling.focus()}
+    else if(e.key==="ArrowUp"){e.preventDefault();(b.previousSibling||$("place")).focus()}
+    else if(e.key==="Escape"){clearSuggest();$("place").focus()}
+  });
+  $("v-lines").addEventListener("click",()=>setMapView(false));
+  $("v-map").addEventListener("click",()=>setMapView(true));
+  $("map-lines").addEventListener("change",e=>{mapLines=e.target.checked;schedule("paint")});
+  $("place-form").addEventListener("submit",e=>{e.preventDefault();clearSuggest();submitPlace()});
   $("r-sea").addEventListener("change",e=>{S.real.sea=e.target.checked;schedule("field")});
   $("worldmap").addEventListener("click",e=>{
     const r=e.currentTarget.getBoundingClientRect();

@@ -1,7 +1,7 @@
 // Validates tools.json and media/tools.json. Run: node scripts/check-tools.mjs
 import { readFileSync, existsSync } from 'node:fs';
 
-const KNOWN = new Set(['slug', 'name', 'emoji', 'description', 'tags', 'keywords', 'url', 'screenshot', 'embed', 'source', 'added']);
+const KNOWN = new Set(['slug', 'name', 'emoji', 'description', 'tags', 'keywords', 'url', 'screenshot', 'embed', 'source', 'added', 'output']);
 const errors = [];
 // Two registries: tools.json (folders at the repo root) and media/tools.json (folders in media/).
 const FILES = [['tools.json', ''], ['media/tools.json', 'media/']];
@@ -36,6 +36,12 @@ for (const [i, t] of (Array.isArray(tools) ? tools : []).entries()) {
   if (!Array.isArray(t.tags) || !t.tags.length) errors.push(`${at}: tags must be a non-empty array`);
   else if (t.tags.some((g) => !/^[a-z0-9-]+$/.test(g))) errors.push(`${at}: tags must be lowercase, no spaces or #`);
   if (t.keywords && !Array.isArray(t.keywords)) errors.push(`${at}: keywords must be an array`);
+  if (t.output !== undefined) {
+    const outs = Array.isArray(t.output) ? t.output : [t.output];
+    if (!outs.length || outs.some((o) => !['image', 'video'].includes(o)) || new Set(outs).size !== outs.length) {
+      errors.push(`${at}: output must be "image", "video" or an array of both`);
+    }
+  }
   if (t.embed !== undefined && typeof t.embed !== 'boolean') errors.push(`${at}: embed must be true/false`);
   if (t.added && !/^\d{4}-\d{2}-\d{2}$/.test(t.added)) errors.push(`${at}: added must be YYYY-MM-DD`);
   for (const k of Object.keys(t)) if (!KNOWN.has(k)) errors.push(`${at}: unknown field "${k}"`);

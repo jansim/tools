@@ -180,6 +180,19 @@ body:not(.is-tool) .tool-only { display: none !important; }
 .tile-tags { flex: 1; display: flex; flex-wrap: wrap; gap: 0 10px; }
 .tile-foot .icon-btn { color: var(--muted); }
 .notice { color: var(--muted); }
+/* output kind of a media tool (image / video): a filter above the grid and a badge on each card */
+.out-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 14px; color: var(--muted); }
+.out-filter[hidden] { display: none; }
+.out-seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--soft); }
+.out-seg button { min-height: 36px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-size: 14px; cursor: pointer; }
+.out-seg button:hover { color: var(--ink); }
+.out-seg button[aria-pressed="true"] { background: var(--bg); color: var(--accent-ink); box-shadow: 0 0 0 1px var(--line-strong); }
+.out-seg small { color: var(--faint); font-size: 12px; }
+.shot { position: relative; }
+.out-badges { position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; }
+.out-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; background: rgba(255,255,255,0.94); border: 1px solid var(--line-strong); color: var(--ink); font: 400 12px/1.3 var(--sans); }
+.out-badge svg { color: var(--accent); }
+.result-tags .out { color: var(--accent-ink); }
 
 /* ---------- tool view ---------- */
 body.is-tool { height: 100vh; height: 100dvh; overflow: hidden; }
@@ -350,6 +363,7 @@ body.is-tool .search-btn { flex-basis: 320px; }
       <button type="button" class="link-btn" data-action="help"><kbd>h</kbd> shortcuts</button>
     </p>
   </div>
+  <div class="out-filter" id="outFilter" hidden></div>
   <div class="tag-cloud" id="tagCloud"></div>
   <div class="grid" id="grid"><p class="notice">Loading tools…</p></div>
 </main>
@@ -444,6 +458,7 @@ body.is-tool .search-btn { flex-basis: 320px; }
     active: null,
     q: '',
     sel: 0,
+    output: '',          // media landing filter: '', 'image' or 'video'
     railOpen: store.get('tools.rail') !== 'closed',
     lastFocus: null
   };
@@ -460,6 +475,8 @@ body.is-tool .search-btn { flex-basis: 320px; }
       description: t.description || '',
       tags: Array.isArray(t.tags) ? t.tags : [],
       keywords: Array.isArray(t.keywords) ? t.keywords : [],
+      // What a media tool produces: "image", "video", or both as an array.
+      output: (Array.isArray(t.output) ? t.output : t.output ? [t.output] : []).filter((o) => OUTPUTS[o]),
       url: t.url || ('./' + dir + t.slug + '/'),
       screenshot: t.screenshot || null,
       embed: t.embed !== false,
@@ -467,6 +484,16 @@ body.is-tool .search-btn { flex-basis: 320px; }
       external: !local
     };
   }
+
+  // Output kinds of media tools, with a small stroke icon for badges and the filter.
+  const OUTPUTS = {
+    image: { label: 'Image', icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/>' },
+    video: { label: 'Video', icon: '<rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3"/>' }
+  };
+  const outIcon = (o) => '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + OUTPUTS[o].icon + '</svg>';
+  const outBadges = (t) => t.output.length
+    ? '<span class="out-badges">' + t.output.map((o) => '<span class="out-badge">' + outIcon(o) + OUTPUTS[o].label.toLowerCase() + '</span>').join('') + '</span>'
+    : '';
 
   const num = (i) => (i < 9 ? String(i + 1) : '·');
   const absUrl = (t) => new URL(t.url, location.href).href;
@@ -476,31 +503,44 @@ body.is-tool .search-btn { flex-basis: 320px; }
   // The tool's emoji as an icon, its stand-in for a logo. Decorative: the name always follows.
   const emo = (t) => t.emoji ? '<span class="ico" aria-hidden="true">' + esc(t.emoji) + '</span>' : '';
   const shot = (t) => t.screenshot
-    ? '<span class="shot"><img src="' + esc(t.screenshot) + '" alt="" loading="lazy"></span>'
-    : '<span class="shot">' + (t.emoji ? emo(t) : esc(t.slug)) + '</span>';
+    ? '<span class="shot"><img src="' + esc(t.screenshot) + '" alt="" loading="lazy">' + outBadges(t) + '</span>'
+    : '<span class="shot">' + (t.emoji ? emo(t) : esc(t.slug)) + outBadges(t) + '</span>';
 
   function filter(q) {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return TOOLS.filter((t) => {
-      const hay = [t.name, t.description, t.slug, ...t.tags, ...t.keywords].join(' ').toLowerCase();
+      const hay = [t.name, t.description, t.slug, ...t.tags, ...t.keywords, ...t.output].join(' ').toLowerCase();
       // Initials of the name and slug, so "wc" finds "Word Count".
       const initials = [t.name, t.slug].map((s) => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map((p) => p[0]).join(''));
       return words.every((w) => w[0] === '#'
-        ? t.tags.some((g) => g.toLowerCase().startsWith(w.slice(1)))
+        ? t.tags.concat(t.output).some((g) => g.toLowerCase().startsWith(w.slice(1)))
         : hay.includes(w) || initials.some((a) => a.startsWith(w)));
     });
   }
 
   /* ---------- landing ---------- */
   function renderHome() {
+    // Filter by output (image / video) when the collection uses that field, i.e. media.
+    const outs = Object.keys(OUTPUTS).filter((o) => TOOLS.some((t) => t.output.includes(o)));
+    if (!outs.includes(state.output)) state.output = '';
+    $('outFilter').hidden = !outs.length;
+    $('outFilter').innerHTML = outs.length
+      ? '<span id="outLabel">Output</span><span class="out-seg" role="group" aria-labelledby="outLabel">' +
+        [''].concat(outs).map((o) =>
+          '<button type="button" data-output="' + o + '" aria-pressed="' + (state.output === o) + '">' +
+            (o ? outIcon(o) + OUTPUTS[o].label : 'All') + ' <small>' + (o ? TOOLS.filter((t) => t.output.includes(o)).length : TOOLS.length) + '</small>' +
+          '</button>').join('') + '</span>'
+      : '';
+    const shown = TOOLS.filter((t) => !state.output || t.output.includes(state.output));
+
     const counts = {};
-    TOOLS.forEach((t) => t.tags.forEach((g) => { counts[g] = (counts[g] || 0) + 1; }));
+    shown.forEach((t) => t.tags.forEach((g) => { counts[g] = (counts[g] || 0) + 1; }));
     $('tagCloud').innerHTML = Object.keys(counts)
       .sort((a, b) => counts[b] - counts[a] || a.localeCompare(b))
       .map((g) => '<button type="button" class="tag-btn" data-tag="' + esc(g) + '">#' + esc(g) + ' <small>' + counts[g] + '</small></button>')
       .join('');
 
-    $('grid').innerHTML = TOOLS.map((t, i) =>
+    $('grid').innerHTML = shown.map((t) => [t, TOOLS.indexOf(t)]).map(([t, i]) =>
       '<article class="tile">' +
         '<button type="button" class="tile-main" data-open="' + esc(t.slug) + '">' +
           shot(t) +
@@ -643,6 +683,7 @@ body.is-tool .search-btn { flex-basis: 320px; }
     if (set === state.set && !state.active) return;
     closePalette(false);
     state.q = '';
+    state.output = '';
     const home = SETS[set].home;
     history.pushState(null, '', location.pathname + location.search + (home ? '#' + home : ''));
     route();
@@ -712,7 +753,7 @@ body.is-tool .search-btn { flex-basis: 320px; }
         '<span class="result-text">' +
           '<span class="result-name">' + esc(t.name) + '</span>' +
           '<span class="result-desc">' + esc(t.description) + '</span>' +
-          '<span class="result-tags">' + t.tags.map((g) => '<span>#' + esc(g) + '</span>').join('') + '</span>' +
+          '<span class="result-tags">' + t.output.map((o) => '<span class="out">' + o + '</span>').join('') + t.tags.map((g) => '<span>#' + esc(g) + '</span>').join('') + '</span>' +
         '</span>' +
         '<span class="result-keys"><kbd class="enter">↵</kbd>' + kbd(num(i)) + '</span>' +
       '</button></li>'
@@ -826,6 +867,14 @@ body.is-tool .search-btn { flex-basis: 320px; }
     if (tagEl) { e.preventDefault(); openPalette('#' + tagEl.dataset.tag + ' '); return; }
     const openEl = e.target.closest('[data-open]');
     if (openEl) { openTool(TOOLS.find((t) => t.slug === openEl.dataset.open), e.shiftKey || e.metaKey || e.ctrlKey); return; }
+    const outEl = e.target.closest('[data-output]');
+    if (outEl) {
+      state.output = outEl.dataset.output;
+      renderHome();
+      const again = document.querySelector('[data-output="' + state.output + '"]');
+      if (again) again.focus();
+      return;
+    }
     const setEl = e.target.closest('[data-set]');
     if (setEl) { switchSet(setEl.dataset.set); return; }
     const action = e.target.closest('[data-action]');

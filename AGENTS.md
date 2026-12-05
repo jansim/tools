@@ -20,7 +20,7 @@ Routing: `simson.io/tools/<slug>/` is the tool on its own; `simson.io/tools/#<sl
 A second, rarely used collection for media-heavy generators (video exports, large remote data). The chrome's `tools | media` switcher (right of the navbar, key `m`) swaps to it; the whole chrome then uses a forest-green accent instead of red. `media/tools.json` and anything in `media/` are only fetched when someone switches to media or opens a media link, so the main page stays light.
 
 - Routing: `#media` is the media landing page, `#media/<slug>` a media tool in the chrome, `simson.io/tools/media/<slug>/` the tool on its own.
-- Add one exactly like a tool, but in `media/<slug>/index.html` and `media/tools.json`. Paths in `media/tools.json` (`screenshot`) stay repo-relative, e.g. `media/<slug>/screenshot.png`.
+- Add one exactly like a tool, but in `media/<slug>/index.html` and `media/tools.json`, and set `output` (`"image"`, `"video"` or both). Paths in `media/tools.json` (`screenshot`) stay repo-relative, e.g. `media/<slug>/screenshot.png`.
 - Slugs and emoji are unique across both registries (the checker enforces it).
 - Style: same as "Common styling" with `--accent: #2F6B3A; --accent-ink: #22512B; --accent-bg: #EBF4ED;`.
 - Keep big data out of the repo: fetch it at runtime from a public, keyless source (CORS-enabled), only what's needed for the current view. Example: `contour-backgrounds` loads AWS Terrain Tiles on demand.
@@ -62,6 +62,7 @@ You almost never need to read or touch `index.html`. Do this:
 | `embed` | no | Default `true`. Set `false` if the tool can't run in an iframe (external site sends `X-Frame-Options`/CSP `frame-ancestors`, needs top-level navigation, OAuth popups, etc.). The chrome then shows an "open in new tab" button instead. |
 | `source` | no | Link to source code. Defaults to the GitHub folder for local tools. |
 | `added` | no | `YYYY-MM-DD`. |
+| `output` | no | What a media tool produces: `"image"`, `"video"`, or `["video", "image"]` for both (main one first). Shown as a badge on its card and as the image/video filter on the media landing page; `#image`/`#video` find it in search. Set it on every media tool. |
 
 External tool example, nothing else to add to the repo:
 

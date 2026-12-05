@@ -6,6 +6,7 @@
     "description": "Hand-drawn git commit graph animations that loop seamlessly, exported as MP4 video or PNG still.",
     "tags": ["video", "git", "animation", "mp4"],
     "keywords": ["git video", "commit", "branch", "merge", "history", "loop", "png", "hand-drawn", "generator"],
+    "output": ["video", "image"],
     "screenshot": "media/commit-graph-loop/screenshot.png",
     "added": "2026-11-09"
   },
@@ -16,6 +17,7 @@
     "description": "Spiral of nested polygons in shades of green, set in motion and exported as a seamless MP4 loop.",
     "tags": ["video", "animation", "mp4", "pattern"],
     "keywords": ["green vortex", "spiral", "squares", "zoom", "loop", "background", "generator"],
+    "output": "video",
     "screenshot": "media/greenhue-vortex/screenshot.png",
     "added": "2026-10-22"
   },
@@ -26,6 +28,7 @@
     "description": "Elevation-line wallpapers and backdrops from invented terrain or real places, as PNG or SVG.",
     "tags": ["images", "png", "svg", "pattern"],
     "keywords": ["elevation", "contour", "topographic", "topo", "terrain", "map", "wallpaper", "background", "dem", "etopo"],
+    "output": "image",
     "screenshot": "media/contour-backgrounds/screenshot.png",
     "added": "2026-11-10"
   }
