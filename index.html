@@ -180,19 +180,13 @@ body:not(.is-tool) .tool-only { display: none !important; }
 .tile-tags { flex: 1; display: flex; flex-wrap: wrap; gap: 0 10px; }
 .tile-foot .icon-btn { color: var(--muted); }
 .notice { color: var(--muted); }
-/* output kind of a media tool (image / video): a filter above the grid and a badge on each card */
-.out-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 14px; color: var(--muted); }
-.out-filter[hidden] { display: none; }
-.out-seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--soft); }
-.out-seg button { min-height: 36px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-size: 14px; cursor: pointer; }
-.out-seg button:hover { color: var(--ink); }
-.out-seg button[aria-pressed="true"] { background: var(--bg); color: var(--accent-ink); box-shadow: 0 0 0 1px var(--line-strong); }
-.out-seg small { color: var(--faint); font-size: 12px; }
+/* output kind of a media tool (image / video): a filter above the grid (styled like the set switch) and a badge on each card */
+.out-filter { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); }
+.out-filter small { color: var(--faint); font-size: 12px; }
 .shot { position: relative; }
 .out-badges { position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; }
 .out-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; background: rgba(255,255,255,0.94); border: 1px solid var(--line-strong); color: var(--ink); font: 400 12px/1.3 var(--sans); }
 .out-badge svg { color: var(--accent); }
-.result-tags .out { color: var(--accent-ink); }
 
 /* ---------- tool view ---------- */
 body.is-tool { height: 100vh; height: 100dvh; overflow: hidden; }
@@ -476,7 +470,7 @@ body.is-tool .search-btn { flex-basis: 320px; }
       tags: Array.isArray(t.tags) ? t.tags : [],
       keywords: Array.isArray(t.keywords) ? t.keywords : [],
       // What a media tool produces: "image", "video", or both as an array.
-      output: (Array.isArray(t.output) ? t.output : t.output ? [t.output] : []).filter((o) => OUTPUTS[o]),
+      output: [].concat(t.output || []).filter((o) => OUTPUTS[o]),
       url: t.url || ('./' + dir + t.slug + '/'),
       screenshot: t.screenshot || null,
       embed: t.embed !== false,
@@ -525,7 +519,7 @@ body.is-tool .search-btn { flex-basis: 320px; }
     if (!outs.includes(state.output)) state.output = '';
     $('outFilter').hidden = !outs.length;
     $('outFilter').innerHTML = outs.length
-      ? '<span id="outLabel">Output</span><span class="out-seg" role="group" aria-labelledby="outLabel">' +
+      ? '<span id="outLabel">Output</span><span class="set-switch" role="group" aria-labelledby="outLabel">' +
         [''].concat(outs).map((o) =>
           '<button type="button" data-output="' + o + '" aria-pressed="' + (state.output === o) + '">' +
             (o ? outIcon(o) + OUTPUTS[o].label : 'All') + ' <small>' + (o ? TOOLS.filter((t) => t.output.includes(o)).length : TOOLS.length) + '</small>' +
@@ -753,7 +747,7 @@ body.is-tool .search-btn { flex-basis: 320px; }
         '<span class="result-text">' +
           '<span class="result-name">' + esc(t.name) + '</span>' +
           '<span class="result-desc">' + esc(t.description) + '</span>' +
-          '<span class="result-tags">' + t.output.map((o) => '<span class="out">' + o + '</span>').join('') + t.tags.map((g) => '<span>#' + esc(g) + '</span>').join('') + '</span>' +
+          '<span class="result-tags">' + t.tags.map((g) => '<span>#' + esc(g) + '</span>').join('') + '</span>' +
         '</span>' +
         '<span class="result-keys"><kbd class="enter">↵</kbd>' + kbd(num(i)) + '</span>' +
       '</button></li>'
@@ -871,8 +865,7 @@ body.is-tool .search-btn { flex-basis: 320px; }
     if (outEl) {
       state.output = outEl.dataset.output;
       renderHome();
-      const again = document.querySelector('[data-output="' + state.output + '"]');
-      if (again) again.focus();
+      $('outFilter').querySelector('[data-output="' + state.output + '"]').focus();
       return;
     }
     const setEl = e.target.closest('[data-set]');

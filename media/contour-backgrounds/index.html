@@ -813,7 +813,7 @@ function parseCoords(q){
 /* free-text search: Photon by komoot (OpenStreetMap data), keyless and CORS-enabled. Built-in places
    show instantly; search results are added below them as they arrive. */
 const GEO_URL="https://photon.komoot.io/api/";
-const geoCache=new Map();let geoCtl=null,geoTimer=0;
+const geoCache=new Map();let geoTimer=0,sugSeq=0;
 // a view width that frames the result: from its bounding box when it has one, else from its kind
 function widthFor(p,lat){
   if(Array.isArray(p.extent)&&p.extent.length===4){
@@ -827,25 +827,19 @@ function geocode(q){
   const key=q.toLowerCase();
   if(geoCache.has(key))return geoCache.get(key);
   const pr=fetch(GEO_URL+"?limit=6&lang=en&q="+encodeURIComponent(q)).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.json()}).then(j=>{
-    const out=[];
-    for(const f of j.features||[]){
-      const g=f.geometry,p=f.properties||{};if(!g||g.type!=="Point"||!p.name)continue;
-      const [lon,lat]=g.coordinates;if(!isFinite(lat)||!isFinite(lon))continue;
-      const ctx=[p.city,p.state,p.country].filter((x,i,a)=>x&&x!==p.name&&a.indexOf(x)===i).slice(-2).join(", ");
-      const water=p.osm_key==="place"&&/^(ocean|sea)$/.test(p.osm_value)||p.osm_key==="natural"&&/^(bay|strait|water)$/.test(p.osm_value);
-      const place=[p.name.slice(0,60),lat,lon,widthFor(p,lat),water||S.real.sea];
-      if(!out.some(o=>o.p[0]===place[0]&&Math.abs(o.p[1]-lat)<.5&&Math.abs(o.p[2]-lon)<.5))out.push({p:place,sub:ctx});
-    }
-    return out;
+    return(j.features||[]).filter(f=>f.geometry&&f.geometry.type==="Point"&&f.properties&&f.properties.name).map(f=>{
+      const p=f.properties,[lon,lat]=f.geometry.coordinates,water=/^(ocean|sea|bay|strait)$/.test(p.osm_value);
+      const sub=[p.city,p.state,p.country].filter((x,i,a)=>x&&x!==p.name&&a.indexOf(x)===i).slice(-2).join(", ");
+      return{p:[p.name.slice(0,60),lat,lon,widthFor(p,lat),water||S.real.sea],sub};
+    });
   });
   geoCache.set(key,pr);pr.catch(()=>geoCache.delete(key));
   return pr;
 }
-let sugg=[];
-function clearSuggest(){clearTimeout(geoTimer);if(geoCtl){geoCtl.abort();geoCtl=null}sugg=[];$("suggest").innerHTML=""}
-function renderSuggest(){
+function clearSuggest(){clearTimeout(geoTimer);sugSeq++;$("suggest").innerHTML=""}
+function renderSuggest(list){
   const box=$("suggest");box.innerHTML="";
-  for(const it of sugg){
+  for(const it of list){
     const b=document.createElement("button");b.type="button";
     b.innerHTML="<span>"+esc(it.p[0])+(it.sub?' <em>'+esc(it.sub)+'</em>':"")+"</span><small>"+fmtCoord(it.p[1],it.p[2])+"</small>";
     b.addEventListener("click",()=>goPlace(it.p));box.appendChild(b);
@@ -853,14 +847,14 @@ function renderSuggest(){
 }
 function showSuggest(){
   const q=$("place").value.trim();
-  clearTimeout(geoTimer);if(geoCtl){geoCtl.abort();geoCtl=null}
-  sugg=parseCoords(q)?[]:matches(q).map(p=>({p,sub:""}));renderSuggest();
-  if(q.length<3||parseCoords(q))return;
-  const ctl=geoCtl={aborted:false,abort(){this.aborted=true}};
-  geoTimer=setTimeout(()=>geocode(q).then(res=>{
-    if(ctl.aborted||$("place").value.trim()!==q)return;
-    for(const r of res)if(!sugg.some(o=>o.p[0].toLowerCase()===r.p[0].toLowerCase()&&Math.abs(o.p[1]-r.p[1])<1&&Math.abs(o.p[2]-r.p[2])<1))sugg.push(r);
-    sugg=sugg.slice(0,8);renderSuggest();
+  clearSuggest();
+  if(parseCoords(q))return;
+  const list=matches(q).map(p=>({p,sub:""})),my=sugSeq;renderSuggest(list);
+  if(q.length>=3)geoTimer=setTimeout(()=>geocode(q).then(res=>{
+    if(my!==sugSeq)return;
+    // add search results below the built-in matches, skipping near-duplicates
+    for(const r of res)if(!list.some(o=>o.p[0].toLowerCase()===r.p[0].toLowerCase()&&Math.abs(o.p[1]-r.p[1])<1&&Math.abs(o.p[2]-r.p[2])<1))list.push(r);
+    renderSuggest(list.slice(0,8));
   },()=>{}),300);
 }
 async function submitPlace(){
@@ -925,7 +919,6 @@ function drawMap(ctx,cw,ch){
     const r1=Math.min(r+B,ch),a=latAt(r),b=latAt(r1);
     if(b>MAXLAT||a<-MAXLAT)continue;
     const sy0=mercY(a)*N-ty0*256,sy1=mercY(b)*N-ty0*256;
-    if(sy1-sy0<=0)continue;
     ctx.drawImage(mosaic,sx,sy0,sw,sy1-sy0,0,r,cw,r1-r);
   }
   return{ok,err,all};
@@ -947,13 +940,10 @@ function paintMap(cw,ch){
   else if(st.ok<st.all){note.hidden=false;note.textContent="Loading map…"}
   else note.hidden=true;
 }
-function setMapView(on){
-  mapView=!!on;
-  $("v-lines").setAttribute("aria-pressed",String(!mapView));$("v-map").setAttribute("aria-pressed",String(mapView));
-  syncMapUI();schedule("paint");
-}
+function setMapView(on){mapView=on;syncMapUI();schedule("paint")}
 function syncMapUI(){
   const real=S.mode==="real",m=real&&mapView;
+  $("v-lines").setAttribute("aria-pressed",String(!mapView));$("v-map").setAttribute("aria-pressed",String(mapView));
   $("viewbar").hidden=!real;$("map-lines-wrap").hidden=!m;$("map-attr").hidden=!m;
   if(!m)$("map-note").hidden=true;
   sheet.classList.toggle("map",m);
