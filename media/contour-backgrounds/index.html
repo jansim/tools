@@ -125,7 +125,13 @@ input[type=text].mono{font-family:var(--font-mono);font-size:13px}
       <p>Elevation lines for wallpapers, slides and page backdrops, from invented terrain or the real thing.</p>
     </div>
 
-    <section aria-label="Terrain source" style="border-top:0;padding-top:0">
+    <section aria-label="Presets" style="border-top:0;padding-top:0">
+      <h2>Presets</h2>
+      <div class="chips" id="presets" role="group" aria-label="Presets"></div>
+      <p class="hint">The contour maps of the <a href="https://simson.io/quarto-revealjs-themes/" target="_blank" rel="noopener">Bergluft</a> slide theme: its colours, faint lines, edge fade and 1050 × 700 size, on terrain like the theme's. Change the terrain freely afterwards. Download SVG to replace <code>svg/contours.svg</code> or <code>svg/contours-dark.svg</code> in the theme.</p>
+    </section>
+
+    <section aria-label="Terrain source">
       <div class="seg" role="group" aria-label="Terrain source">
         <button type="button" id="src-gen" aria-pressed="true">Invented terrain</button>
         <button type="button" id="src-real" aria-pressed="false">Real place</button>
@@ -173,6 +179,7 @@ input[type=text].mono{font-family:var(--font-mono);font-size:13px}
       <h2>Lines</h2>
       <div class="row"><label for="levels">Density</label><input type="range" id="levels" min="5" max="60" step="1"><output id="levels-o"></output></div>
       <div class="row"><label for="weight">Weight</label><input type="range" id="weight" min="0.4" max="4" step="0.1"><output id="weight-o"></output></div>
+      <div class="row"><label for="alpha">Opacity</label><input type="range" id="alpha" min="0.05" max="1" step="0.01"><output id="alpha-o"></output></div>
       <div class="row"><label for="smooth">Smoothing</label><input type="range" id="smooth" min="0" max="8" step="1"><output id="smooth-o"></output></div>
       <div class="row"><label for="index-every">Index lines</label>
         <select id="index-every" style="grid-column:2/4">
@@ -182,6 +189,16 @@ input[type=text].mono{font-family:var(--font-mono);font-size:13px}
           <option value="10">Every 10th line heavier</option>
         </select></div>
       <div class="row" id="index-mul-row"><label for="index-mul">Index weight</label><input type="range" id="index-mul" min="1.2" max="4" step="0.1"><output id="index-mul-o"></output></div>
+    </section>
+
+    <section aria-label="Edge fade">
+      <h2>Edge fade</h2>
+      <label class="check"><input type="checkbox" id="fade-on"> Fade the lines out toward the edges</label>
+      <div id="fade-rows" style="display:flex;flex-direction:column;gap:11px">
+        <div class="row"><label for="fade-x">Centre across</label><input type="range" id="fade-x" min="0" max="1" step="0.01"><output id="fade-x-o"></output></div>
+        <div class="row"><label for="fade-y">Centre down</label><input type="range" id="fade-y" min="0" max="1" step="0.01"><output id="fade-y-o"></output></div>
+        <div class="row"><label for="fade-r">Reach</label><input type="range" id="fade-r" min="0.2" max="1.5" step="0.01"><output id="fade-r-o"></output></div>
+      </div>
     </section>
 
     <section aria-label="Export">
@@ -514,10 +531,17 @@ const THEMES=[
  ["Dune","#ead9bd","#b9783f"],["Rosewater","#f7e9e6","#c76b6b"],["Mint","#e6f3ec","#3f9c78"]
 ];
 const STYLES=[["peaks","Peaks"],["hills","Hills"],["ridges","Ridges"],["islands","Islands"],["dunes","Dunes"]];
-const SIZES=[["Desktop 2560 × 1440",2560,1440],["4K 3840 × 2160",3840,2160],["Ultrawide 3440 × 1440",3440,1440],
+const SIZES=[["Desktop 2560 × 1440",2560,1440],["Slide 3 : 2 1050 × 700",1050,700],["4K 3840 × 2160",3840,2160],["Ultrawide 3440 × 1440",3440,1440],
  ["Laptop 3024 × 1964",3024,1964],["Slide 1920 × 1080",1920,1080],["Phone 1290 × 2796",1290,2796],
  ["Tablet 2048 × 2732",2048,2732],["Square 2048 × 2048",2048,2048],["Custom size",0,0]];
 const CUSTOM=SIZES.length-1;
+/* presets copy a slide theme: its look plus a starting terrain similar to the theme's. Bergluft (simson.io/quarto-revealjs-themes)
+   uses 1050 x 700 contour maps: lines 0.7 px at 20 % (index lines 1.15 px at 38 %), faded out by a radial mask. */
+const PRESETS=[
+ ["Bergluft title",{mode:"gen",gen:{style:"peaks",seed:"summit",zoom:1.8,rough:.65,warp:.45,ox:-.373,oy:.498},bg:"#f4f2ec",fg:"#2b3a31",alpha:.2,weight:1.3,indexEvery:5,indexMul:1.6,levels:26,smooth:1,shade:0,fade:{on:true,x:.78,y:.3,r:.72},outW:1050,outH:700}],
+ ["Bergluft section",{mode:"gen",gen:{style:"peaks",seed:"gipfel",zoom:1.8,rough:.65,warp:.45,ox:-.267,oy:0},bg:"#1e2b25",fg:"#dce3da",alpha:.13,weight:1.3,indexEvery:5,indexMul:1.6,levels:26,smooth:1,shade:0,fade:{on:true,x:.7,y:.45,r:.8},outW:1050,outH:700}]
+];
+const INDEX_ALPHA=1.9; // index lines are this much more opaque than the others (capped at 100 %)
 const ASPECTS=[["16 : 9",16/9],["16 : 10",1.6],["3 : 2",1.5],["Laptop",3024/1964],["4 : 3",4/3],["5 : 4",1.25],["1 : 1",1],
  ["21 : 9",3440/1440],["2 : 1",2],["3 : 1",3],["4 : 5",.8],["3 : 4",.75],["2 : 3",2/3],["9 : 16",9/16],["Phone",1290/2796]];
 const PLACES=[
@@ -553,7 +577,8 @@ const DEFAULTS={
  mode:"gen",
  gen:{style:"peaks",seed:"ridgeline",zoom:1,rough:.35,warp:.35,ox:0,oy:0},
  real:{name:"Alps",lat:46.5,lon:10,widthKm:900,sea:false},
- levels:18,weight:1.3,indexEvery:5,indexMul:2.2,smooth:1,shade:0,
+ levels:18,weight:1.3,indexEvery:5,indexMul:2.2,smooth:1,shade:0,alpha:1,
+ fade:{on:false,x:.5,y:.5,r:.75},
  bg:THEMES[3][1],fg:THEMES[3][2],
  size:0,outW:2560,outH:1440
 };
@@ -664,12 +689,30 @@ function drawResult(ctx,a,d,e,f){
   ctx.setTransform(a,0,0,d,e,f);
   ctx.strokeStyle=S.fg;ctx.lineJoin="round";ctx.lineCap="round";
   const lw=lineW(G.P.outW,G.P.outH);
-  ctx.lineWidth=lw;ctx.stroke(G.pN);
-  ctx.lineWidth=lw*S.indexMul;ctx.stroke(G.pI);
-  ctx.setTransform(1,0,0,1,0,0);
+  ctx.globalAlpha=S.alpha;ctx.lineWidth=lw;ctx.stroke(G.pN);
+  ctx.globalAlpha=indexAlpha();ctx.lineWidth=lw*S.indexMul;ctx.stroke(G.pI);
+  ctx.globalAlpha=1;ctx.setTransform(1,0,0,1,0,0);
+}
+const indexAlpha=()=>Math.min(1,S.alpha*INDEX_ALPHA);
+// the edge fade: a radial falloff spanning the whole picture (an ellipse on non-square output), same stops as the SVG mask
+const FADE_STOPS=[[0,1],[.55,.75],[1,0]];
+function applyFade(ctx,w,h){
+  const F=S.fade,g=ctx.createRadialGradient(F.x,F.y,0,F.x,F.y,F.r);
+  for(const [o,a] of FADE_STOPS)g.addColorStop(o,"rgba(0,0,0,"+a+")");
+  ctx.save();ctx.globalCompositeOperation="destination-in";ctx.setTransform(w,0,0,h,0,0);
+  ctx.fillStyle=g;ctx.fillRect(0,0,1,1);ctx.restore();
+}
+// draws into ctx via draw(target): straight onto ctx, or through a faded layer when the edge fade is on
+let fadeCv=null;
+function withFade(ctx,w,h,draw){
+  if(!S.fade.on){draw(ctx);return}
+  const c=w*h>8e6?document.createElement("canvas"):(fadeCv=fadeCv||document.createElement("canvas"));
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+  const x=c.getContext("2d");x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,w,h);
+  draw(x);applyFade(x,w,h);ctx.drawImage(c,0,0);
 }
 function cachedLayer(cw,ch){
-  const key=[S.bg,S.fg,S.weight,S.shade,S.indexMul,cw,ch].join("|");
+  const key=[S.bg,S.fg,S.weight,S.shade,S.indexMul,S.alpha,cw,ch].join("|");
   if(G.layer&&G.layerKey===key)return G.layer;
   const c=G.layer||document.createElement("canvas");c.width=cw;c.height=ch;
   const x=c.getContext("2d");x.clearRect(0,0,cw,ch);
@@ -699,9 +742,12 @@ function paint(){
   const T=mapping(G.P,viewParams(S));if(!T)return;
   const sx=cw/S.outW,sy=ch/S.outH;
   // pure pans reuse a cached bitmap; anything that scales is redrawn from the vector paths
-  if(G.P.outW===S.outW&&G.P.outH===S.outH&&Math.abs(T.kx-1)<.003&&Math.abs(T.ky-1)<1e-6){
-    vctx.drawImage(cachedLayer(cw,ch),Math.round(sx*T.tx),Math.round(sy*T.ty));
-  }else drawResult(vctx,sx*T.kx,sy*T.ky,sx*T.tx,sy*T.ty);
+  // the fade stays put on the sheet while the terrain moves under it
+  withFade(vctx,cw,ch,x=>{
+    if(G.P.outW===S.outW&&G.P.outH===S.outH&&Math.abs(T.kx-1)<.003&&Math.abs(T.ky-1)<1e-6){
+      x.drawImage(cachedLayer(cw,ch),Math.round(sx*T.tx),Math.round(sy*T.ty));
+    }else drawResult(x,sx*T.kx,sy*T.ky,sx*T.tx,sy*T.ty);
+  });
 }
 
 function fmtCoord(lat,lon){return Math.abs(lat).toFixed(2)+"° "+(lat>=0?"N":"S")+", "+Math.abs(lon).toFixed(2)+"° "+(lon>=0?"E":"W")}
@@ -912,16 +958,25 @@ function syncMapUI(){
 function svgString(){
   const w=S.outW,h=S.outH,lw=Math.round(lineW(w,h)*100)/100;
   let s='<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="'+w+'" height="'+h+'" viewBox="0 0 '+w+' '+h+'">';
+  const r2=v=>Math.round(v*1000)/1000;
+  if(S.fade.on){
+    const F=S.fade;
+    s+='<defs><radialGradient id="fade" cx="'+r2(F.x)+'" cy="'+r2(F.y)+'" r="'+r2(F.r)+'" gradientUnits="objectBoundingBox">'+
+       FADE_STOPS.map(([o,a])=>'<stop offset="'+o+'" stop-color="#fff"'+(a<1?' stop-opacity="'+a+'"':"")+'/>').join("")+
+       '</radialGradient><mask id="fade-mask"><rect width="'+w+'" height="'+h+'" fill="url(#fade)"/></mask></defs>';
+  }
   s+='<rect width="'+w+'" height="'+h+'" fill="'+S.bg+'"/>';
+  if(S.fade.on)s+='<g mask="url(#fade-mask)">';
   if(S.shade>0&&!G.flat){
     const sc=shadeCanvas(),c=document.createElement("canvas");c.width=sc.width-1;c.height=sc.height-1;
     c.getContext("2d").drawImage(sc,-.5,-.5);
     s+='<image width="'+w+'" height="'+h+'" preserveAspectRatio="none" xlink:href="'+c.toDataURL("image/png")+'"/>';
   }
   s+='<g fill="none" stroke="'+S.fg+'" stroke-linecap="round" stroke-linejoin="round">';
-  if(G.dN)s+='<path stroke-width="'+lw+'" d="'+G.dN+'"/>';
-  if(G.dI)s+='<path stroke-width="'+Math.round(lw*S.indexMul*100)/100+'" d="'+G.dI+'"/>';
-  return s+"</g></svg>";
+  const op=a=>a<1?' stroke-opacity="'+r2(a)+'"':"";
+  if(G.dN)s+='<path'+op(S.alpha)+' stroke-width="'+lw+'" d="'+G.dN+'"/>';
+  if(G.dI)s+='<path'+op(indexAlpha())+' stroke-width="'+Math.round(lw*S.indexMul*100)/100+'" d="'+G.dI+'"/>';
+  return s+"</g>"+(S.fade.on?"</g>":"")+"</svg>";
 }
 function fileBase(){
   const n=S.mode==="real"?(S.real.name||"place"):S.gen.style+"-"+S.gen.seed;
@@ -939,7 +994,7 @@ async function exportPNG(){
   await whenIdle();if(!G)return;
   const c=document.createElement("canvas");c.width=S.outW;c.height=S.outH;
   const x=c.getContext("2d");x.fillStyle=S.bg;x.fillRect(0,0,S.outW,S.outH);
-  drawResult(x,S.outW/G.P.outW,S.outH/G.P.outH,0,0);
+  withFade(x,S.outW,S.outH,t=>drawResult(t,S.outW/G.P.outW,S.outH/G.P.outH,0,0));
   c.toBlob(b=>{if(b)save(fileBase()+".png",b);else setStatus("export-status","That size is too large for this browser. Pick a smaller one.",true)},"image/png");
 }
 
@@ -971,7 +1026,7 @@ function zoomAt(clientX,clientY,factor,animate){
 const sliders=[];
 function slider(id,get,set,fmt,kind){
   const el=$(id),o=$(id+"-o");
-  el.addEventListener("input",()=>{set(parseFloat(el.value));o.textContent=fmt(get());schedule(kind)});
+  el.addEventListener("input",()=>{set(parseFloat(el.value));o.textContent=fmt(get());syncPresets();schedule(kind)});
   sliders.push(()=>{el.value=get();o.textContent=fmt(get())});
 }
 const wFromS=s=>KM_MIN*Math.pow(KM_MAX/KM_MIN,s),sFromW=w=>Math.log(w/KM_MIN)/Math.log(KM_MAX/KM_MIN);
@@ -985,6 +1040,10 @@ slider("weight",()=>S.weight,v=>S.weight=v,v=>v.toFixed(1),"paint");
 slider("smooth",()=>S.smooth,v=>S.smooth=v,v=>String(v),"field");
 slider("index-mul",()=>S.indexMul,v=>S.indexMul=v,v=>v.toFixed(1)+"×","paint");
 slider("shade",()=>S.shade,v=>S.shade=v,pct,"paint");
+slider("alpha",()=>S.alpha,v=>S.alpha=v,pct,"paint");
+slider("fade-x",()=>S.fade.x,v=>S.fade.x=v,pct,"paint");
+slider("fade-y",()=>S.fade.y,v=>S.fade.y=v,pct,"paint");
+slider("fade-r",()=>S.fade.r,v=>S.fade.r=v,pct,"paint");
 function syncSliders(){sliders.forEach(f=>f())}
 function syncSize(){
   const i=SIZES.findIndex(s=>s[1]===S.outW&&s[2]===S.outH);S.size=i>=0?i:CUSTOM;
@@ -1006,11 +1065,22 @@ function syncUI(){
   const th=THEMES.find(t=>t[1]===S.bg&&t[2]===S.fg);$("theme-name").textContent=th?th[0]:"Custom";
   [...$("themes").children].forEach((b,i)=>b.setAttribute("aria-pressed",String(THEMES[i]===th)));
   $("index-every").value=String(S.indexEvery);$("index-mul-row").hidden=!S.indexEvery;
+  $("fade-on").checked=S.fade.on;$("fade-rows").style.display=S.fade.on?"flex":"none";
+  syncPresets();
   if(S.size!==CUSTOM&&SIZES[S.size]&&(SIZES[S.size][1]!==S.outW||SIZES[S.size][2]!==S.outH))S.size=CUSTOM;
   $("size").value=String(S.size);$("custom-size").hidden=S.size!==CUSTOM;
   $("out-w").value=S.outW;$("out-h").value=S.outH;
   if(real){loadWorld();if(!$("place").value)$("place").value=S.real.name||""}
   syncMapUI();
+}
+function syncPresets(){[...$("presets").children].forEach((b,i)=>b.setAttribute("aria-pressed",String(presetActive(PRESETS[i][1]))))}
+function presetActive(p){
+  // a preset counts as active while its look holds; moving or changing the terrain keeps it
+  return Object.keys(p).every(k=>k==="mode"||k==="gen"||(typeof p[k]==="object"?Object.keys(p[k]).every(j=>S[k][j]===p[k][j]):S[k]===p[k]));
+}
+function applyPreset(p){
+  for(const k in p){if(typeof p[k]==="object")Object.assign(S[k],p[k]);else S[k]=p[k]}
+  syncSize();syncUI();schedule("field");persist();
 }
 function randomSeed(){
   const A=["north","stone","quiet","amber","high","lost","fox","iron","pale","wild","salt","silver","deep","far","moss","cold"],
@@ -1027,6 +1097,11 @@ function build(){
     const p=PLACES.find(x=>x[0]===name),b=document.createElement("button");b.type="button";b.className="chip";b.textContent=name;
     b.addEventListener("click",()=>goPlace(p));$("quick").appendChild(b);
   }
+  for(const [name,p] of PRESETS){
+    const b=document.createElement("button");b.type="button";b.className="chip";b.textContent=name;
+    b.addEventListener("click",()=>applyPreset(p));$("presets").appendChild(b);
+  }
+  $("fade-on").addEventListener("change",e=>{S.fade.on=e.target.checked;syncUI();schedule("paint")});
   THEMES.forEach(t=>{
     const b=document.createElement("button");b.type="button";b.className="theme";b.title=t[0];b.setAttribute("aria-label",t[0]+" theme");
     b.innerHTML='<svg viewBox="0 0 40 40" preserveAspectRatio="none" aria-hidden="true"><rect width="40" height="40" fill="'+t[1]+'"/><g fill="none" stroke="'+t[2]+'" stroke-width="1.6"><path d="M-2 11c9-7 15 6 23 0s13 3 21-3"/><path d="M-2 21c9-7 15 6 23 0s13 3 21-3"/><path d="M-2 31c9-7 15 6 23 0s13 3 21-3"/></g></svg>';
