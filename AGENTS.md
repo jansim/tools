@@ -7,6 +7,7 @@ index.html            outer chrome: landing grid, search palette, tool view (ifr
 tools.json            registry of all tools; the chrome renders only from this file.
 media/tools.json      registry of the media collection (see "Media tools"); fetched only on demand.
 media/<slug>/         one media tool per folder, same rules as a tool folder
+opensearch.xml        lets browsers add the site as a search engine (?q= opens the match or the palette)
 scripts/check-tools.mjs   validates tools.json and media/tools.json (node, no deps)
 <slug>/index.html     one self-contained tool per folder
 <slug>/screenshot.png optional preview image
