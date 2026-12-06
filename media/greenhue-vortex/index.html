@@ -52,6 +52,7 @@ h1 { font-size: 26px; line-height: 1.2; }
 .row label { font-size: 14px; }
 .row output { font-family: var(--mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .row input[type=range] { grid-column: 1 / -1; }
+.row.off { opacity: 0.45; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .field { display: grid; gap: 4px; align-content: start; }
 .field > label, .field > span { font-size: 14px; }
@@ -111,7 +112,7 @@ button.link:hover { color: var(--accent-ink); }
       <div class="group">
         <h2>Motion <button class="link" id="reset" type="button">Reset to still</button></h2>
         <div class="field"><label for="mode">Style</label>
-          <select id="mode"><option value="spiral" selected>Spiral flow (layers twist)</option><option value="zoom">Straight zoom (no twist)</option></select>
+          <select id="mode"><option value="spiral" selected>Spiral flow (layers twist)</option><option value="zoom">Endless zoom in (no twist)</option></select>
         </div>
         <div class="row"><label for="dur">Loop length</label><output id="o-dur"></output><input type="range" id="dur" min="2" max="30" step="0.5" value="10"></div>
         <div class="row"><label for="speed">Preview speed</label><output id="o-speed"></output><input type="range" id="speed" min="0.25" max="3" step="0.25" value="1"></div>
@@ -120,7 +121,7 @@ button.link:hover { color: var(--accent-ink); }
         <div class="row"><label for="wave">Twist breathing</label><output id="o-wave"></output><input type="range" id="wave" min="0" max="0.08" step="0.005" value="0.02"></div>
         <div class="row"><label for="pulse">Scale pulse</label><output id="o-pulse"></output><input type="range" id="pulse" min="0" max="0.6" step="0.02" value="0"></div>
         <div class="row"><label for="hue">Hue drift</label><output id="o-hue"></output><input type="range" id="hue" min="-2" max="2" step="0.25" value="0"></div>
-        <label class="check"><input type="checkbox" id="loop" checked><span>Seamless loop<small>Rounds every motion to whole cycles so the last frame flows into the first. With straight zoom, the corner cut is nudged so the zoom lands exactly on the first frame.</small></span></label>
+        <label class="check"><input type="checkbox" id="loop" checked><span>Seamless loop<small>Rounds every motion to whole cycles so the last frame flows into the first. With endless zoom, the corner cut is nudged so the zoom lands exactly on the first frame.</small></span></label>
       </div>
 
       <div class="group">
@@ -208,6 +209,9 @@ button.link:hover { color: var(--accent-ink); }
   };
   const eff = k => P.loop && snap[k] ? snap[k](P[k]) : P[k];
   const read = () => {
+    const zm = $("mode").value === "zoom";
+    $("flow").min = zm ? 0 : -30;                              // inward only (clamps a negative value)
+    for (const k of ["wave", "pulse"]) { $(k).disabled = zm; $(k).closest(".row").classList.toggle("off", zm); }
     P.sides = parseInt($("sides").value, 10); P.loop = $("loop").checked; P.mode = $("mode").value;
     for (const k of Object.keys(fmt)) P[k] = parseFloat($(k).value);
     for (const k of Object.keys(fmt)) {
@@ -265,19 +269,24 @@ button.link:hover { color: var(--accent-ink); }
   // flowing it by whole layers returns exactly to the first frame.
   function state(t) {
     const ph = t / P.dur;                                      // loop phase, continuous
-    const wave = P.wave > 0 ? Math.sin(2 * Math.PI * ph) : 0;
-    const cut = Math.min(0.49, Math.max(0.005, eff("cut") + P.wave * wave));
+    // Straight zoom is a steady, endless zoom inward: breathing would change how much each layer shrinks
+    // (which compounds with depth, so the middle swells and recedes) and a pulse scales the whole view,
+    // so both are off there and the flow only runs inward.
+    const zm = P.mode === "zoom";
+    const amp = zm ? 0 : P.wave, pulse = zm ? 0 : P.pulse;
+    const wave = amp > 0 ? Math.sin(2 * Math.PI * ph) : 0;
+    const cut = Math.min(0.49, Math.max(0.005, eff("cut") + amp * wave));
     const n = P.sides, e = 2 * Math.PI / n;
     const zx = (1 - cut) + cut * Math.cos(e), zy = cut * Math.sin(e);   // first inner corner, outer corner at (1,0)
-    const turn = Math.atan2(zy, zx), phi = eff("flow") * ph;  // phi: layers flowed so far
+    const turn = Math.atan2(zy, zx), phi = (zm ? Math.abs(eff("flow")) : eff("flow")) * ph;  // phi: layers flowed so far
     return {
       N: P.layers | 0,
       shrink: Math.hypot(zx, zy),
       turn,
       phi,
       // straight zoom turns the view with the flow, so layers only grow and the spiral holds still
-      rot: (P.angle + 360 * eff("spin") * ph) * Math.PI / 180 + (P.mode === "zoom" ? phi * turn : 0),
-      zoom: P.zoom * (P.pulse > 0 ? Math.exp(P.pulse * Math.sin(2 * Math.PI * ph)) : 1),
+      rot: (P.angle + 360 * eff("spin") * ph) * Math.PI / 180 + (zm ? phi * turn : 0),
+      zoom: P.zoom * (pulse > 0 ? Math.exp(pulse * Math.sin(2 * Math.PI * ph)) : 1),
       hue: 360 * eff("hue") * ph,
     };
   }
@@ -374,7 +383,7 @@ button.link:hover { color: var(--accent-ink); }
     if ($("mode").value !== "zoom") return;
     const n = +$("sides").value, f = +$("flow").value, step = (2 * Math.PI / n) / turnOf(+$("cut").value, n);
     const m = Math.max(1, Math.round(Math.abs(f) / step));
-    $("flow").value = (f < 0 ? -1 : 1) * Math.min(30, Math.max(3, Math.round(m * step)));
+    $("flow").value = Math.min(30, Math.max(3, Math.round(m * step)));  // always inward
   });
   document.querySelectorAll("input, select").forEach(el => el.addEventListener("input", () => { read(); if (!playing) draw(); }));
   $("reset").addEventListener("click", () => {
