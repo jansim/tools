@@ -91,7 +91,7 @@ button.link:hover { color: var(--accent-ink); }
 <div class="wrap">
   <header>
     <h1>Greenhue Vortex</h1>
-    <p class="sub">Thirty nested squares, each inscribed in the one before it, recreating the greenhue shape-zoom still. Set it in motion, then export an MP4.</p>
+    <p class="sub">Thirty nested squares, each inscribed in the one before it, recreating the greenhue shape-zoom still. Set it spiralling or zooming in endlessly, then export an MP4.</p>
   </header>
 
   <div class="main">
@@ -110,6 +110,9 @@ button.link:hover { color: var(--accent-ink); }
     <aside class="rack" aria-label="Controls">
       <div class="group">
         <h2>Motion <button class="link" id="reset" type="button">Reset to still</button></h2>
+        <div class="field"><label for="mode">Style</label>
+          <select id="mode"><option value="spiral" selected>Spiral flow (layers twist)</option><option value="zoom">Straight zoom (no twist)</option></select>
+        </div>
         <div class="row"><label for="dur">Loop length</label><output id="o-dur"></output><input type="range" id="dur" min="2" max="30" step="0.5" value="10"></div>
         <div class="row"><label for="speed">Preview speed</label><output id="o-speed"></output><input type="range" id="speed" min="0.25" max="3" step="0.25" value="1"></div>
         <div class="row"><label for="flow">Zoom flow</label><output id="o-flow"></output><input type="range" id="flow" min="-30" max="30" step="1" value="6"></div>
@@ -117,7 +120,7 @@ button.link:hover { color: var(--accent-ink); }
         <div class="row"><label for="wave">Twist breathing</label><output id="o-wave"></output><input type="range" id="wave" min="0" max="0.08" step="0.005" value="0.02"></div>
         <div class="row"><label for="pulse">Scale pulse</label><output id="o-pulse"></output><input type="range" id="pulse" min="0" max="0.6" step="0.02" value="0"></div>
         <div class="row"><label for="hue">Hue drift</label><output id="o-hue"></output><input type="range" id="hue" min="-2" max="2" step="0.25" value="0"></div>
-        <label class="check"><input type="checkbox" id="loop" checked><span>Seamless loop<small>Rounds every motion to whole cycles so the last frame flows into the first.</small></span></label>
+        <label class="check"><input type="checkbox" id="loop" checked><span>Seamless loop<small>Rounds every motion to whole cycles so the last frame flows into the first. With straight zoom, the corner cut is nudged so the zoom lands exactly on the first frame.</small></span></label>
       </div>
 
       <div class="group">
@@ -177,23 +180,39 @@ button.link:hover { color: var(--accent-ink); }
     flow: v => sign(v) + " layers", spin: v => sign(v) + " turn",
     wave: v => "±" + Math.round(v * 1000) / 10 + "%", pulse: v => "±" + Math.round(v * 100) + "%",
     hue: v => sign(v) + " cyc", layers: v => String(v),
-    cut: v => Math.round(v * 1000) / 10 + "%", angle: v => v + "°", zoom: v => v.toFixed(2) + "×",
+    cut: v => Math.round(v * 10000) / 100 + "%", angle: v => v + "°", zoom: v => v.toFixed(2) + "×",
     reps: v => "×" + v,
   };
   const P = {};
   // With "Seamless loop" on, these motions snap to values that return to the first frame after one loop.
+  // Straight zoom cancels the per-layer twist by turning the view along with the flow. After k layers that
+  // view has turned k·turn, which only matches the first frame if it is a whole symmetry step (360°/sides).
+  // So the corner cut is nudged until k layers turn exactly m symmetry steps.
+  const turnOf = (c, n) => { const e = 2 * Math.PI / n; return Math.atan2(c * Math.sin(e), 1 - c + c * Math.cos(e)); };
+  const zoomLoop = () => P.loop && P.mode === "zoom";
   const snap = {
-    flow: v => Math.round(v),                                  // whole layers: the spiral is self-similar per layer
+    flow: v => {                                               // whole layers: the spiral is self-similar per layer
+      const k = Math.round(v);
+      return zoomLoop() && k && Math.abs(k) < 3 ? Math.sign(k) * 3 : k;   // a cut < 50% turns under half a step per layer
+    },
+    cut: v => {
+      const k = Math.abs(snap.flow(P.flow));
+      if (!zoomLoop() || !k) return v;
+      const n = P.sides, e = 2 * Math.PI / n;
+      const m = Math.max(1, Math.round(k * turnOf(v, n) / e));
+      const T = Math.tan(m * e / k);
+      return T / (Math.sin(e) + T * (1 - Math.cos(e)));
+    },
     spin: v => Math.round(v * P.sides) / P.sides,              // the polygon looks identical after 1/sides of a turn
     hue: v => Math.round(v),
   };
   const eff = k => P.loop && snap[k] ? snap[k](P[k]) : P[k];
   const read = () => {
-    P.sides = parseInt($("sides").value, 10); P.loop = $("loop").checked;
+    P.sides = parseInt($("sides").value, 10); P.loop = $("loop").checked; P.mode = $("mode").value;
     for (const k of Object.keys(fmt)) P[k] = parseFloat($(k).value);
     for (const k of Object.keys(fmt)) {
       let txt = fmt[k](P[k]);
-      if (snap[k] && eff(k) !== P[k]) txt += " → " + +eff(k).toFixed(3);
+      if (snap[k] && Math.abs(eff(k) - P[k]) > 1e-9) txt += " → " + (k === "cut" ? fmt.cut(eff(k)) : +eff(k).toFixed(3));
       $("o-" + k).textContent = txt;
     }
     estimate();
@@ -247,15 +266,17 @@ button.link:hover { color: var(--accent-ink); }
   function state(t) {
     const ph = t / P.dur;                                      // loop phase, continuous
     const wave = P.wave > 0 ? Math.sin(2 * Math.PI * ph) : 0;
-    const cut = Math.min(0.49, Math.max(0.005, P.cut + P.wave * wave));
+    const cut = Math.min(0.49, Math.max(0.005, eff("cut") + P.wave * wave));
     const n = P.sides, e = 2 * Math.PI / n;
     const zx = (1 - cut) + cut * Math.cos(e), zy = cut * Math.sin(e);   // first inner corner, outer corner at (1,0)
+    const turn = Math.atan2(zy, zx), phi = eff("flow") * ph;  // phi: layers flowed so far
     return {
       N: P.layers | 0,
       shrink: Math.hypot(zx, zy),
-      turn: Math.atan2(zy, zx),
-      phi: eff("flow") * ph,                                   // layers flowed so far
-      rot: (P.angle + 360 * eff("spin") * ph) * Math.PI / 180,
+      turn,
+      phi,
+      // straight zoom turns the view with the flow, so layers only grow and the spiral holds still
+      rot: (P.angle + 360 * eff("spin") * ph) * Math.PI / 180 + (P.mode === "zoom" ? phi * turn : 0),
       zoom: P.zoom * (P.pulse > 0 ? Math.exp(P.pulse * Math.sin(2 * Math.PI * ph)) : 1),
       hue: 360 * eff("hue") * ph,
     };
@@ -346,6 +367,15 @@ button.link:hover { color: var(--accent-ink); }
   window.addEventListener("pointerup", () => scrubbing = false);
   $("scrub").addEventListener("input", e => { t = (e.target.value / 1000) * P.dur; render(vctx, view.width, view.height, t); updateTime(); });
 
+  // On switching to straight zoom, pick the zoom flow closest to the current one whose twist is already
+  // (nearly) a whole symmetry step, so the seamless loop barely needs to nudge the shape. Also starts a
+  // zoom when nothing was flowing.
+  $("mode").addEventListener("input", () => {
+    if ($("mode").value !== "zoom") return;
+    const n = +$("sides").value, f = +$("flow").value, step = (2 * Math.PI / n) / turnOf(+$("cut").value, n);
+    const m = Math.max(1, Math.round(Math.abs(f) / step));
+    $("flow").value = (f < 0 ? -1 : 1) * Math.min(30, Math.max(3, Math.round(m * step)));
+  });
   document.querySelectorAll("input, select").forEach(el => el.addEventListener("input", () => { read(); if (!playing) draw(); }));
   $("reset").addEventListener("click", () => {
     for (const [k, v] of Object.entries(still)) $(k).value = v;
@@ -441,7 +471,7 @@ button.link:hover { color: var(--accent-ink); }
       muxer.finalize();
       const buf = muxer.target.buffer;
       $("prog").style.width = "100%";
-      const name = `greenhue-vortex-${w}x${h}-${fps}fps${P.loop ? "-loop" : ""}.mp4`;
+      const name = `greenhue-vortex-${w}x${h}-${fps}fps${P.mode === "zoom" ? "-zoom" : ""}${P.loop ? "-loop" : ""}.mp4`;
       lastFile = { name, blob: new Blob([buf], { type: "video/mp4" }) };
       const url = URL.createObjectURL(lastFile.blob);
       $("out").src = url; $("result").hidden = false; $("out").play().catch(() => {});
