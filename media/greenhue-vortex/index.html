@@ -92,7 +92,7 @@ button.link:hover { color: var(--accent-ink); }
 <div class="wrap">
   <header>
     <h1>Greenhue Vortex</h1>
-    <p class="sub">Thirty nested squares, each inscribed in the one before it, recreating the greenhue shape-zoom still. Set it spiralling or zooming in endlessly, then export an MP4.</p>
+    <p class="sub">Thirty nested squares, each inscribed in the one before it, recreating the greenhue shape-zoom still. Set it spiralling, zooming in or out endlessly, or twisting without end, then export an MP4.</p>
   </header>
 
   <div class="main">
@@ -112,17 +112,20 @@ button.link:hover { color: var(--accent-ink); }
       <div class="group">
         <h2>Motion <button class="link" id="reset" type="button">Reset to still</button></h2>
         <div class="field"><label for="mode">Style</label>
-          <select id="mode"><option value="spiral" selected>Spiral flow (layers twist)</option><option value="zoom">Endless zoom in (no spiral turn)</option></select>
+          <select id="mode"><option value="spiral" selected>Spiral flow (layers twist)</option><option value="zoom">Endless zoom (no twist)</option><option value="twist">Endless twist (zoom + winding)</option></select>
+        </div>
+        <div class="field" id="dir-field" hidden><label for="dir">Direction</label>
+          <select id="dir"><option value="in" selected>Zoom in</option><option value="out">Zoom out</option></select>
         </div>
         <div class="row"><label for="dur">Loop length</label><output id="o-dur"></output><input type="range" id="dur" min="2" max="30" step="0.5" value="10"></div>
         <div class="row"><label for="speed">Preview speed</label><output id="o-speed"></output><input type="range" id="speed" min="0.25" max="3" step="0.25" value="1"></div>
         <div class="row"><label for="flow">Zoom flow</label><output id="o-flow"></output><input type="range" id="flow" min="-30" max="30" step="1" value="6"></div>
         <div class="row"><label for="spin">Spin</label><output id="o-spin"></output><input type="range" id="spin" min="-2" max="2" step="0.25" value="0"></div>
-        <div class="row"><label for="twist">Twist</label><output id="o-twist"></output><input type="range" id="twist" min="-360" max="360" step="5" value="0"></div>
+        <div class="row" id="twist-row" hidden><label for="twist">Twist speed</label><output id="o-twist"></output><input type="range" id="twist" min="-3" max="3" step="0.25" value="1"></div>
         <div class="row"><label for="wave">Twist breathing</label><output id="o-wave"></output><input type="range" id="wave" min="0" max="0.08" step="0.005" value="0.02"></div>
         <div class="row"><label for="pulse">Scale pulse</label><output id="o-pulse"></output><input type="range" id="pulse" min="0" max="0.6" step="0.02" value="0"></div>
         <div class="row"><label for="hue">Hue drift</label><output id="o-hue"></output><input type="range" id="hue" min="-2" max="2" step="0.25" value="0"></div>
-        <label class="check"><input type="checkbox" id="loop" checked><span>Seamless loop<small>Rounds every motion to whole cycles so the last frame flows into the first. With endless zoom, the corner cut is nudged so the zoom lands exactly on the first frame.</small></span></label>
+        <label class="check"><input type="checkbox" id="loop" checked><span>Seamless loop<small>Rounds every motion to whole cycles so the last frame flows into the first. With endless zoom or twist, the corner cut is nudged so the zoom lands exactly on the first frame.</small></span></label>
       </div>
 
       <div class="group">
@@ -179,7 +182,7 @@ button.link:hover { color: var(--accent-ink); }
   const sign = v => (v > 0 ? "+" : "") + v;
   const fmt = {
     dur: v => v.toFixed(1) + " s", speed: v => v + "×",
-    flow: v => sign(v) + " layers", spin: v => sign(v) + " turn", twist: v => sign(v) + "°",
+    flow: v => sign(v) + " layers", spin: v => sign(v) + " turn", twist: v => sign(v) + " winds/loop",
     wave: v => "±" + Math.round(v * 1000) / 10 + "%", pulse: v => "±" + Math.round(v * 100) + "%",
     hue: v => sign(v) + " cyc", layers: v => String(v),
     cut: v => Math.round(v * 10000) / 100 + "%", angle: v => v + "°", zoom: v => v.toFixed(2) + "×",
@@ -191,7 +194,7 @@ button.link:hover { color: var(--accent-ink); }
   // view has turned k·turn, which only matches the first frame if it is a whole symmetry step (360°/sides).
   // So the corner cut is nudged until k layers turn exactly m symmetry steps.
   const turnOf = (c, n) => { const e = 2 * Math.PI / n; return Math.atan2(c * Math.sin(e), 1 - c + c * Math.cos(e)); };
-  const zoomLoop = () => P.loop && P.mode === "zoom";
+  const zoomLoop = () => P.loop && P.mode !== "spiral";
   const snap = {
     flow: v => {                                               // whole layers: the spiral is self-similar per layer
       const k = Math.round(v);
@@ -207,13 +210,15 @@ button.link:hover { color: var(--accent-ink); }
     },
     spin: v => Math.round(v * P.sides) / P.sides,              // the polygon looks identical after 1/sides of a turn
     hue: v => Math.round(v),
+    twist: v => Math.round(v),                                 // whole winds: every layer turns whole symmetry steps
   };
   const eff = k => P.loop && snap[k] ? snap[k](P[k]) : P[k];
   const read = () => {
-    const zm = $("mode").value === "zoom";
-    $("flow").min = zm ? 0 : -30;                              // inward only (clamps a negative value)
+    const zm = $("mode").value !== "spiral";
+    $("flow").min = zm ? 0 : -30;                              // the Direction setting picks in or out (clamps a negative value)
+    $("dir-field").hidden = !zm; $("twist-row").hidden = $("mode").value !== "twist";
     for (const k of ["wave", "pulse"]) { $(k).disabled = zm; $(k).closest(".row").classList.toggle("off", zm); }
-    P.sides = parseInt($("sides").value, 10); P.loop = $("loop").checked; P.mode = $("mode").value;
+    P.sides = parseInt($("sides").value, 10); P.loop = $("loop").checked; P.mode = $("mode").value; P.dir = $("dir").value === "out" ? -1 : 1;
     for (const k of Object.keys(fmt)) P[k] = parseFloat($(k).value);
     for (const k of Object.keys(fmt)) {
       let txt = fmt[k](P[k]);
@@ -270,16 +275,16 @@ button.link:hover { color: var(--accent-ink); }
   // flowing it by whole layers returns exactly to the first frame.
   function state(t) {
     const ph = t / P.dur;                                      // loop phase, continuous
-    // Straight zoom is a steady, endless zoom inward: breathing would change how much each layer shrinks
+    // Endless zoom and twist are a steady zoom, in or out: breathing would change how much each layer shrinks
     // (which compounds with depth, so the middle swells and recedes) and a pulse scales the whole view,
-    // so both are off there and the flow only runs inward.
-    const zm = P.mode === "zoom";
+    // so both are off there and the Direction setting picks which way the flow runs.
+    const zm = P.mode !== "spiral";
     const amp = zm ? 0 : P.wave, pulse = zm ? 0 : P.pulse;
     const wave = amp > 0 ? Math.sin(2 * Math.PI * ph) : 0;
     const cut = Math.min(0.49, Math.max(0.005, eff("cut") + amp * wave));
     const n = P.sides, e = 2 * Math.PI / n;
     const zx = (1 - cut) + cut * Math.cos(e), zy = cut * Math.sin(e);   // first inner corner, outer corner at (1,0)
-    const turn = Math.atan2(zy, zx), phi = (zm ? Math.abs(eff("flow")) : eff("flow")) * ph;  // phi: layers flowed so far
+    const turn = Math.atan2(zy, zx), phi = (zm ? P.dir * Math.abs(eff("flow")) : eff("flow")) * ph;  // phi: layers flowed so far
     return {
       N: P.layers | 0,
       shrink: Math.hypot(zx, zy),
@@ -289,10 +294,10 @@ button.link:hover { color: var(--accent-ink); }
       rot: (P.angle + 360 * eff("spin") * ph) * Math.PI / 180 + (zm ? phi * turn : 0),
       zoom: P.zoom * (pulse > 0 ? Math.exp(pulse * Math.sin(2 * Math.PI * ph)) : 1),
       hue: 360 * eff("hue") * ph,
-      // Twist: a layer at depth u is turned an extra twist·(u/N)² on top of the spiral. That depends only on
-      // depth, so as layers flow outward they keep twisting (the deep ones fastest, the outer ones settling),
-      // and the frame after whole layers is unchanged, so the loop stays seamless.
-      twist: P.twist * Math.PI / 180,
+      // Endless twist: each layer turns against the one around it by a steadily growing angle, so the spiral
+      // winds tighter without end. "Winds" counts symmetry steps per loop: after whole winds every layer has
+      // turned a whole number of steps, so it looks exactly as before and the loop stays seamless.
+      wind: P.mode === "twist" ? eff("twist") * e * t / P.dur : 0,
     };
   }
 
@@ -323,16 +328,17 @@ button.link:hover { color: var(--accent-ink); }
     // Colour is a function of depth u: 0 at the background tone, 1 at the lightest. Layers at u <= 0 are
     // background-coloured and layers deeper than N-1 share the lightest tone, so neither needs drawing:
     // a layer fades in from the background as it flows outward instead of popping in.
-    // A twisted layer no longer sits exactly in the one before it, so each layer is clipped to its parent
+    // A wound layer no longer sits exactly in the one before it, so each layer is clipped to its parent
     // (clips intersect, so clipping after every fill keeps each layer inside all the ones around it).
-    const tw = S.twist, clip = tw !== 0, uMax = Math.max(1, N - 1);
+    // The wind follows a layer's identity (L), not its depth, so a layer keeps its angle as it flows.
+    // Only the wind modulo one symmetry step matters, so after whole winds the frame is drawn exactly as at the start.
+    const ws = S.wind / e - Math.round(S.wind / e), clip = Math.abs(ws) > 1e-9, L0 = Math.floor(S.phi);
     if (clip) ctx.save();
     for (let i = 1; i <= N; i++) {
       const u = i - f;                                         // continuous depth of this layer
       const R = unit * Math.exp(lnS * u);
       if (R < 0.3) break;
-      const ut = Math.max(0, u) / uMax;
-      const a = base + S.rot + u * S.turn + tw * ut * ut;
+      const a = base + S.rot + u * S.turn + (clip ? (((i + L0) * ws) % 1) * e : 0);
       ctx.beginPath();
       for (let k = 0; k < n; k++) {
         const ang = a + k * e;
@@ -392,7 +398,7 @@ button.link:hover { color: var(--accent-ink); }
   // (nearly) a whole symmetry step, so the seamless loop barely needs to nudge the shape. Also starts a
   // zoom when nothing was flowing.
   $("mode").addEventListener("input", () => {
-    if ($("mode").value !== "zoom") return;
+    if ($("mode").value === "spiral") return;
     const n = +$("sides").value, f = +$("flow").value, step = (2 * Math.PI / n) / turnOf(+$("cut").value, n);
     const m = Math.max(1, Math.round(Math.abs(f) / step));
     $("flow").value = Math.min(30, Math.max(3, Math.round(m * step)));  // always inward
@@ -492,7 +498,7 @@ button.link:hover { color: var(--accent-ink); }
       muxer.finalize();
       const buf = muxer.target.buffer;
       $("prog").style.width = "100%";
-      const name = `greenhue-vortex-${w}x${h}-${fps}fps${P.mode === "zoom" ? "-zoom" : ""}${P.loop ? "-loop" : ""}.mp4`;
+      const name = `greenhue-vortex-${w}x${h}-${fps}fps${P.mode !== "spiral" ? "-" + P.mode + (P.dir < 0 ? "-out" : "") : ""}${P.loop ? "-loop" : ""}.mp4`;
       lastFile = { name, blob: new Blob([buf], { type: "video/mp4" }) };
       const url = URL.createObjectURL(lastFile.blob);
       $("out").src = url; $("result").hidden = false; $("out").play().catch(() => {});
