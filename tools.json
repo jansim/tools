@@ -100,5 +100,16 @@
     "keywords": ["colorblind", "colourblind", "colour blindness", "cvd", "color vision deficiency", "protanopia", "deuteranopia", "tritanopia", "achromatopsia", "protanomaly", "deuteranomaly", "daltonism", "a11y", "palette", "hex"],
     "screenshot": "colorblind-simulator/screenshot.png",
     "added": "2026-11-10"
+  },
+  {
+    "slug": "qrframe",
+    "name": "QRframe",
+    "emoji": "🎨",
+    "description": "Code-based QR code designer: start from presets and tweak parameters, or write your own JavaScript renderer for artistic QR codes. SVG and PNG export.",
+    "tags": ["qr", "images", "svg", "png"],
+    "keywords": ["qr code", "artistic", "custom", "generative", "design", "javascript", "presets"],
+    "url": "https://qrframe.kylezhe.ng/",
+    "source": "https://github.com/zhengkyl/qrframe",
+    "added": "2026-12-06"
   }
 ]
