@@ -31,5 +31,29 @@
     "output": "image",
     "screenshot": "media/contour-backgrounds/screenshot.png",
     "added": "2026-11-10"
+  },
+  {
+    "slug": "quilt-id",
+    "name": "quilt.id",
+    "emoji": "🧩",
+    "description": "Turns any word into a small symmetric pattern image, for avatars, commits or API keys, each with its own embeddable URL.",
+    "tags": ["images", "avatar", "identicon", "pattern"],
+    "keywords": ["quilt", "visual hash", "randomart", "hash", "icon", "generator"],
+    "output": "image",
+    "url": "https://quilt.id/",
+    "screenshot": "media/quilt-id/screenshot.png",
+    "added": "2026-12-06"
+  },
+  {
+    "slug": "haikei",
+    "name": "Haikei",
+    "emoji": "🫧",
+    "description": "Generates random SVG shapes for backgrounds, such as blobs, waves, layered waves and blob scenes, exported as SVG or PNG.",
+    "tags": ["images", "svg", "png", "pattern"],
+    "keywords": ["blob", "blobs", "blob generator", "waves", "layered waves", "background", "shapes", "generator"],
+    "output": "image",
+    "url": "https://app.haikei.app/",
+    "screenshot": "media/haikei/screenshot.png",
+    "added": "2026-12-06"
   }
 ]
