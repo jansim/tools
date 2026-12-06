@@ -217,7 +217,7 @@ input[type=text].mono{font-family:var(--font-mono);font-size:13px}
         <span class="handle" data-c="se" aria-hidden="true"></span>
         <div class="dims" id="dims" hidden></div>
         <div class="busy" id="map-note" hidden></div>
-        <div class="map-attr" id="map-attr" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a></div>
+        <div class="map-attr" id="map-attr" hidden>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</div>
       </div>
       <div class="busy" id="busy" hidden>Loading elevation…</div>
     </div>
@@ -296,10 +296,31 @@ function ENGINE(scope,isWorker){
     for(let i=0,o=0;i<65536;i++,o+=4)t[i]=d[o]*256+d[o+1]+d[o+2]/256-32768;
     return t;
   }
+  /* high-zoom tiles have flaws: some are empty (all -32768) or have holes, some carry one-pixel-wide
+     stripes thousands of metres off. Holes are filled from the parent tile, stripes from their neighbours. */
+  function repair(t,parent,qx,qy){
+    if(parent){
+      for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+        const i=y*256+x;if(t[i]>-11000)continue;
+        const gx=Math.min(254.999,Math.max(0,qx*128+(x+.5)/2-.5)),gy=Math.min(254.999,Math.max(0,qy*128+(y+.5)/2-.5));
+        const x0=gx|0,y0=gy|0,fx=gx-x0,fy=gy-y0,a=parent[y0*256+x0],b=parent[y0*256+x0+1],c=parent[y0*256+x0+256],d=parent[y0*256+x0+257];
+        t[i]=a+(b-a)*fx+(c-a)*fy+(a-b-c+d)*fx*fy;
+      }
+    }
+    const T=150;
+    for(let y=0;y<256;y++)for(let x=1;x<255;x++){const i=y*256+x,l=t[i-1],r=t[i+1];if(Math.abs(l-r)<T&&Math.abs(t[i]-(l+r)/2)>T)t[i]=(l+r)/2}
+    for(let y=1;y<255;y++)for(let x=0;x<256;x++){const i=y*256+x,u=t[i-256],d=t[i+256];if(Math.abs(u-d)<T&&Math.abs(t[i]-(u+d)/2)>T)t[i]=(u+d)/2}
+    return t;
+  }
   function loadTile(k){
     if(tiles.has(k))return Promise.resolve();
     if(pending.has(k))return pending.get(k);
-    const pr=fetch(TILE_URL+k+".png").then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.blob()}).then(decodeTerrarium).then(t=>{
+    const [z,x,y]=k.split("/").map(Number),pk=z>0?(z-1)+"/"+(x>>1)+"/"+(y>>1):null;
+    const parent=()=>pk?loadTile(pk).then(()=>tiles.get(pk),()=>null):Promise.resolve(null);
+    const pr=fetch(TILE_URL+k+".png").then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.blob()}).then(decodeTerrarium).then(
+      async t=>{let holes=false;for(let i=0;i<65536;i++)if(t[i]<=-11000){holes=true;break}return repair(t,holes?await parent():null,x&1,y&1)},
+      async e=>{const p=await parent();if(!p)throw e;return repair(new Float32Array(65536).fill(-32768),p,x&1,y&1)}
+    ).then(t=>{
       tiles.set(k,t);
       if(tiles.size>90){for(const old of tiles.keys()){if(old!==k&&!needed.has(old)){tiles.delete(old);if(tiles.size<=70)break}}}
     }).finally(()=>pending.delete(k));
@@ -336,7 +357,7 @@ function ENGINE(scope,isWorker){
     const x0=Math.floor((v.lonW+180)/360*n),y0=clamp(Math.floor(mercY(v.latN)*n),0,n-1),y1=clamp(Math.floor(mercY(v.latS)*n),0,n-1);
     return {n,x0,span,y0,y1,count:span*(y1-y0+1)};
   }
-  // zoom where a tile pixel is about one grid cell (at most 1.25 cells), capped so a view needs at most ~40 tiles
+  // zoom where a tile pixel is about one grid cell (at most 1.25 cells), up to z14 (the bucket's z15 has empty tiles), capped so a view needs at most ~40 tiles
   function zoomFor(S,W,H){
     const r=S.real,cellM=r.widthKm*1000/(W-1),cos=Math.max(.05,Math.cos(r.lat*Math.PI/180));
     let z=clamp(Math.ceil(Math.log2(40075016.7*cos/(256*cellM*1.25))),0,14);
@@ -525,7 +546,8 @@ const PLACES=[
  ["Mariana Trench",11.5,142.5,1200,1],["Mid-Atlantic Ridge",30,-42,2600,1]
 ];
 const QUICK=["Alps","Himalaya","Norwegian fjords","Iceland","Patagonia","Grand Canyon","Hawaiian Islands","Japanese Alps","Mariana Trench"];
-const ZMIN=.25,ZMAX=5,KM_MIN=100,KM_MAX=8000;
+const ZMIN=.25,ZMAX=5,KM_MIN=2,KM_MAX=8000;
+const fmtKm=w=>(w<10?w.toFixed(1):Math.round(w).toLocaleString("en"))+" km";
 
 const DEFAULTS={
  mode:"gen",
@@ -689,7 +711,7 @@ function readout(){
   const parts=[];
   if(S.mode==="real"){
     const r=S.real;
-    parts.push("<b>"+esc(r.name||"Custom view")+"</b>",fmtCoord(r.lat,r.lon),Math.round(r.widthKm).toLocaleString("en")+" km across");
+    parts.push("<b>"+esc(r.name||"Custom view")+"</b>",fmtCoord(r.lat,r.lon),fmtKm(r.widthKm)+" across");
     if(G&&G.P.mode==="real"){
       if(G.flat)parts.push("<b>No relief in this view."+(r.sea?"":" Try drawing the sea floor.")+"</b>");
       else parts.push("a line every "+G.step.toLocaleString("en")+" m",Math.round(G.min).toLocaleString("en")+" to "+Math.round(G.max).toLocaleString("en")+" m");
@@ -758,7 +780,7 @@ function widthFor(p,lat){
     return clamp(Math.max(kmW,kmH*S.outW/S.outH)*1.3,KM_MIN,KM_MAX);
   }
   const by={country:1500,state:450,county:200,city:120};
-  return by[p.type]||KM_MIN;
+  return by[p.type]||60;
 }
 function geocode(q){
   const key=q.toLowerCase();
@@ -815,19 +837,19 @@ async function submitPlace(){
   }finally{$("place-go").disabled=false}
 }
 
-/* ---------- map view: OpenStreetMap tiles by CARTO, reprojected into the preview's projection ----------
+/* ---------- map view: OpenStreetMap standard tiles (keyless, CORS-enabled), reprojected into the preview's projection ----------
    The preview is linear in longitude and latitude; map tiles are Web Mercator. Longitude maps linearly,
    so the needed tiles are laid into a Mercator mosaic and copied over in thin horizontal bands, each
    band at the Mercator position of its latitude. The map then lines up with the contours exactly. */
 let mapView=false,mapLines=true;
-const MAP_SUB="abcd",mapTiles=new Map();let mosaic=null;
+const mapTiles=new Map();let mosaic=null;
 function mapTile(z,x,y){
   const k=z+"/"+x+"/"+y;let t=mapTiles.get(k);
   if(t){mapTiles.delete(k);mapTiles.set(k,t);return t}
   const img=new Image();t={img,ok:false,err:false};
   img.onload=()=>{t.ok=true;if(mapView)schedule("paint")};
   img.onerror=()=>{t.err=true;if(mapView)schedule("paint")};
-  img.src="https://"+MAP_SUB[(x+y)&3]+".basemaps.cartocdn.com/rastertiles/voyager/"+z+"/"+x+"/"+y+".png";
+  img.src="https://tile.openstreetmap.org/"+z+"/"+x+"/"+y+".png";
   mapTiles.set(k,t);
   if(mapTiles.size>400)mapTiles.delete(mapTiles.keys().next().value);
   return t;
@@ -837,7 +859,7 @@ function drawMap(ctx,cw,ch){
   const P=viewParams(S),half=P.ax*P.outW/2,lonL=P.cx-half,lonR=P.cx+half;
   const latAt=r=>P.cy+(r/ch*P.outH-P.outH/2)*P.ay;
   const latT=Math.min(latAt(0),MAXLAT),latB=Math.max(latAt(ch),-MAXLAT);
-  const z=clamp(Math.round(Math.log2(cw*360/(256*(lonR-lonL)))-.2),0,18),n=1<<z,N=256*n;
+  const z=clamp(Math.round(Math.log2(cw*360/(256*(lonR-lonL)))-.2),0,19),n=1<<z,N=256*n;
   const X0=(lonL+180)/360*N,X1=(lonR+180)/360*N,Y0=mercY(latT)*N,Y1=mercY(latB)*N;
   const tx0=Math.floor(X0/256),tx1=Math.floor(X1/256),ty0=clamp(Math.floor(Y0/256),0,n-1),ty1=clamp(Math.floor(Y1/256),0,n-1);
   const mw=(tx1-tx0+1)*256,mh=(ty1-ty0+1)*256;
@@ -957,7 +979,7 @@ const pct=v=>Math.round(v*100)+"%";
 slider("g-zoom",()=>Math.log2(S.gen.zoom),v=>S.gen.zoom=clamp(Math.pow(2,v),ZMIN,ZMAX),v=>Math.pow(2,v).toFixed(2)+"×","field");
 slider("g-rough",()=>S.gen.rough,v=>S.gen.rough=v,pct,"field");
 slider("g-warp",()=>S.gen.warp,v=>S.gen.warp=v,pct,"field");
-slider("r-width",()=>sFromW(S.real.widthKm),v=>S.real.widthKm=wFromS(v),v=>Math.round(wFromS(v)).toLocaleString("en")+" km","field");
+slider("r-width",()=>sFromW(S.real.widthKm),v=>S.real.widthKm=wFromS(v),v=>fmtKm(wFromS(v)),"field");
 slider("levels",()=>S.levels,v=>S.levels=v,v=>String(v),"geom");
 slider("weight",()=>S.weight,v=>S.weight=v,v=>v.toFixed(1),"paint");
 slider("smooth",()=>S.smooth,v=>S.smooth=v,v=>String(v),"field");
