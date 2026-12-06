@@ -27,7 +27,7 @@
     "emoji": "🗺️",
     "description": "Elevation-line wallpapers and backdrops from invented terrain or real places, as PNG or SVG.",
     "tags": ["images", "png", "svg", "pattern"],
-    "keywords": ["elevation", "contour", "topographic", "topo", "terrain", "map", "wallpaper", "background", "dem", "etopo"],
+    "keywords": ["elevation", "contour", "topographic", "topo", "terrain", "map", "wallpaper", "background", "dem", "etopo", "bergluft", "quarto", "slides", "preset"],
     "output": "image",
     "screenshot": "media/contour-backgrounds/screenshot.png",
     "added": "2026-11-10"
