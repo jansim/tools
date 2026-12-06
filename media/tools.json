@@ -41,7 +41,7 @@
     "keywords": ["quilt", "visual hash", "randomart", "hash", "icon", "generator"],
     "output": "image",
     "url": "https://quilt.id/",
-    "embed": false,
+    "screenshot": "media/quilt-id/screenshot.png",
     "added": "2026-12-06"
   },
   {
@@ -53,7 +53,7 @@
     "keywords": ["blob", "blobs", "blob generator", "waves", "layered waves", "background", "shapes", "generator"],
     "output": "image",
     "url": "https://app.haikei.app/",
-    "embed": false,
+    "screenshot": "media/haikei/screenshot.png",
     "added": "2026-12-06"
   }
 ]
