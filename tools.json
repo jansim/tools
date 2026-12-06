@@ -110,6 +110,7 @@
     "keywords": ["qr code", "artistic", "custom", "generative", "design", "javascript", "presets"],
     "url": "https://qrframe.kylezhe.ng/",
     "source": "https://github.com/zhengkyl/qrframe",
+    "screenshot": "qrframe/screenshot.png",
     "added": "2026-12-06"
   }
 ]
