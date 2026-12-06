@@ -14,9 +14,9 @@
     "slug": "greenhue-vortex",
     "name": "Greenhue Vortex",
     "emoji": "🌀",
-    "description": "Spiral of nested polygons in shades of green, set in motion and exported as a seamless MP4 loop.",
+    "description": "Spiral of nested polygons in shades of green, twisting or zooming in endlessly, exported as a seamless MP4 loop.",
     "tags": ["video", "animation", "mp4", "pattern"],
-    "keywords": ["green vortex", "spiral", "squares", "zoom", "loop", "background", "generator"],
+    "keywords": ["green vortex", "spiral", "squares", "zoom", "zoom in", "infinite zoom", "loop", "background", "generator"],
     "output": "video",
     "screenshot": "media/greenhue-vortex/screenshot.png",
     "added": "2026-10-22"
