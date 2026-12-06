@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Greenhue Vortex</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
+<style>
+/* Site style (simson.io/tools) with the media collection's forest-green accent. */
+:root {
+  --ink: #333333;
+  --muted: #666666;
+  --faint: #767676;
+  --line: #E8E8E8;
+  --line-strong: #D6D6D6;
+  --bg: #FFFFFF;
+  --soft: #FAFAFA;
+  --accent: #2F6B3A;
+  --accent-ink: #22512B;
+  --accent-bg: #EBF4ED;
+  --warn: #8A5300;
+  --radius: 6px;
+  --sans: 'Roboto', system-ui, sans-serif;
+  --mono: 'Roboto Mono', ui-monospace, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { font: 300 15px/1.5 var(--sans); padding: 20px 16px 32px; }
+h1, h2 { font-weight: 300; margin: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wrap { max-width: 1320px; margin: 0 auto; display: grid; gap: 18px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; }
+h1 { font-size: 26px; line-height: 1.2; }
+.sub { color: var(--muted); margin: 0; max-width: 64ch; font-size: 14px; }
+.main { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr) 340px; align-items: start; }
+@media (max-width: 960px) { .main { grid-template-columns: minmax(0, 1fr); } }
+.stage { display: grid; gap: 10px; min-width: 0; }
+.canvas-box { position: relative; width: 100%; max-width: 100%; aspect-ratio: 16 / 9; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: var(--soft); margin: 0 auto; }
+#view { width: 100%; height: 100%; display: block; }
+.transport { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.transport .time { font-family: var(--mono); font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; min-width: 11ch; text-align: right; }
+#scrub { flex: 1 1 200px; min-width: 0; }
+.hint { color: var(--faint); font-size: 13px; margin: 0; }
+.rack { background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); display: grid; min-width: 0; }
+.group { padding: 14px 16px; display: grid; gap: 10px; border-top: 1px solid var(--line); }
+.group:first-child { border-top: 0; }
+.group h2 { font: 400 11px/1.4 var(--mono); text-transform: uppercase; letter-spacing: 0.09em; color: var(--faint); display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 24px; }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; align-items: center; }
+.row label { font-size: 14px; }
+.row output { font-family: var(--mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.row input[type=range] { grid-column: 1 / -1; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.field { display: grid; gap: 4px; align-content: start; }
+.field > label, .field > span { font-size: 14px; }
+.check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; cursor: pointer; }
+.check input { margin-top: 4px; accent-color: var(--accent); width: 16px; height: 16px; }
+.check small { display: block; color: var(--faint); font-size: 13px; }
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 24px; background: transparent; margin: 0; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: var(--line-strong); }
+input[type=range]::-moz-range-track { height: 3px; border-radius: 2px; background: var(--line-strong); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); margin-top: -6.5px; border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent); }
+input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); box-shadow: 0 0 0 1px var(--accent); }
+select, input[type=number] { font: inherit; font-size: 14px; color: var(--ink); background: var(--soft); border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 0 10px; height: 40px; width: 100%; }
+input[type=number] { font-family: var(--mono); font-size: 13px; }
+button { font: inherit; font-weight: 400; font-size: 14px; color: var(--ink); background: var(--soft); border: 1px solid var(--line-strong); border-radius: var(--radius); height: 44px; padding: 0 16px; cursor: pointer; }
+button:hover { border-color: #BDBDBD; }
+button.primary { background: var(--accent); color: #FFFFFF; border-color: var(--accent); }
+button.primary:hover { background: var(--accent-ink); border-color: var(--accent-ink); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.icon { width: 44px; padding: 0; display: grid; place-items: center; }
+button.link { border: 0; padding: 0; height: auto; min-height: 24px; background: none; color: var(--muted); font: 300 13px var(--sans); text-transform: none; letter-spacing: 0; text-decoration: underline; text-underline-offset: 2px; }
+button.link:hover { color: var(--accent-ink); }
+.swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.swatch { height: 32px; border-radius: var(--radius); padding: 0; border: 1px solid var(--line-strong); }
+.swatch[aria-pressed=true] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.actions, .export-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.bar { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 0; background: var(--accent); }
+#status { font-size: 13px; color: var(--muted); min-height: 1.5em; margin: 0; }
+#status.warn { color: var(--warn); }
+.result { display: grid; gap: 8px; }
+.result video { width: 100%; max-width: 100%; border-radius: var(--radius); border: 1px solid var(--line); background: #000; }
+.meta { font-family: var(--mono); font-size: 11px; color: var(--faint); }
+.canvas-box { background: #002813; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Greenhue Vortex</h1>
+    <p class="sub">Thirty nested squares, each inscribed in the one before it, recreating the greenhue shape-zoom still. Set it in motion, then export an MP4.</p>
+  </header>
+
+  <div class="main">
+    <section class="stage" aria-label="Animation preview">
+      <div class="canvas-box"><canvas id="view" aria-label="Animated spiral of nested green squares"></canvas></div>
+      <div class="transport">
+        <button class="icon primary" id="play" aria-label="Pause" title="Play / pause (Space)">
+          <svg id="ico" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="2" y="1" width="3.5" height="12" fill="currentColor"/><rect x="8.5" y="1" width="3.5" height="12" fill="currentColor"/></svg>
+        </button>
+        <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Position in loop">
+        <span class="time" id="time">0.00 / 10.0s</span>
+      </div>
+      <p class="hint">Space plays and pauses. Drag the bar to scrub through one loop.</p>
+    </section>
+
+    <aside class="rack" aria-label="Controls">
+      <div class="group">
+        <h2>Motion <button class="link" id="reset" type="button">Reset to still</button></h2>
+        <div class="row"><label for="dur">Loop length</label><output id="o-dur"></output><input type="range" id="dur" min="2" max="30" step="0.5" value="10"></div>
+        <div class="row"><label for="speed">Preview speed</label><output id="o-speed"></output><input type="range" id="speed" min="0.25" max="3" step="0.25" value="1"></div>
+        <div class="row"><label for="flow">Zoom flow</label><output id="o-flow"></output><input type="range" id="flow" min="-30" max="30" step="1" value="6"></div>
+        <div class="row"><label for="spin">Spin</label><output id="o-spin"></output><input type="range" id="spin" min="-2" max="2" step="0.25" value="0"></div>
+        <div class="row"><label for="wave">Twist breathing</label><output id="o-wave"></output><input type="range" id="wave" min="0" max="0.08" step="0.005" value="0.02"></div>
+        <div class="row"><label for="pulse">Scale pulse</label><output id="o-pulse"></output><input type="range" id="pulse" min="0" max="0.6" step="0.02" value="0"></div>
+        <div class="row"><label for="hue">Hue drift</label><output id="o-hue"></output><input type="range" id="hue" min="-2" max="2" step="0.25" value="0"></div>
+        <label class="check"><input type="checkbox" id="loop" checked><span>Seamless loop<small>Rounds every motion to whole cycles so the last frame flows into the first.</small></span></label>
+      </div>
+
+      <div class="group">
+        <h2>Shape</h2>
+        <div class="row"><label for="layers">Layers</label><output id="o-layers"></output><input type="range" id="layers" min="8" max="90" step="1" value="30"></div>
+        <div class="row"><label for="cut">Corner cut</label><output id="o-cut"></output><input type="range" id="cut" min="0.02" max="0.3" step="0.005" value="0.1"></div>
+        <div class="row"><label for="angle">Rotation</label><output id="o-angle"></output><input type="range" id="angle" min="-180" max="180" step="1" value="0"></div>
+        <div class="row"><label for="zoom">Zoom</label><output id="o-zoom"></output><input type="range" id="zoom" min="0.4" max="3" step="0.05" value="1"></div>
+        <div class="field"><label for="sides">Polygon</label>
+          <select id="sides"><option value="3">Triangle</option><option value="4" selected>Square</option><option value="5">Pentagon</option><option value="6">Hexagon</option><option value="8">Octagon</option></select>
+        </div>
+        <div class="field"><span>Palette</span><div class="swatches" id="swatches" role="group" aria-label="Palette"></div></div>
+      </div>
+
+      <div class="group">
+        <h2>Export MP4</h2>
+        <div class="pair">
+          <div class="field"><label for="res">Size</label>
+            <select id="res"><option value="1024x576">1024 × 576 (source)</option><option value="1280x720">1280 × 720</option><option value="1920x1080" selected>1920 × 1080</option><option value="1080x1080">1080 × 1080</option><option value="1080x1920">1080 × 1920</option></select>
+          </div>
+          <div class="field"><label for="fps">Frame rate</label>
+            <select id="fps"><option value="24">24 fps</option><option value="30" selected>30 fps</option><option value="60">60 fps</option></select>
+          </div>
+        </div>
+        <div class="row"><label for="reps">Loops in file</label><output id="o-reps"></output><input type="range" id="reps" min="1" max="6" step="1" value="1"></div>
+        <div class="export-actions">
+          <button class="primary" id="export" type="button">Export MP4</button>
+          <button id="cancel" type="button" hidden>Cancel</button>
+          <span class="meta" id="est"></span>
+        </div>
+        <div class="bar" aria-hidden="true"><i id="prog"></i></div>
+        <p id="status" role="status"></p>
+        <div class="result" id="result" hidden>
+          <video id="out" controls loop muted playsinline></video>
+          <div class="export-actions"><button id="save" type="button">Save MP4 again</button><span class="meta" id="outmeta"></span></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const PALETTES = {
+    greenhue: ["#002813", "#005c31", "#2fb26a", "#7be091", "#dbfdce"],
+    ember:    ["#1d0a05", "#5c1d0b", "#c2521f", "#f2a65a", "#fdebd0"],
+    tide:     ["#03132a", "#0a3d62", "#1e8a9e", "#7fd1c7", "#e6fbf6"],
+    graphite: ["#0c0d0e", "#2b2f33", "#5d646b", "#a3abb2", "#eef1f3"],
+  };
+  let palette = "greenhue";
+
+  const still = { flow: 0, spin: 0, wave: 0, pulse: 0, hue: 0 };
+  const sign = v => (v > 0 ? "+" : "") + v;
+  const fmt = {
+    dur: v => v.toFixed(1) + " s", speed: v => v + "×",
+    flow: v => sign(v) + " layers", spin: v => sign(v) + " turn",
+    wave: v => "±" + Math.round(v * 1000) / 10 + "%", pulse: v => "±" + Math.round(v * 100) + "%",
+    hue: v => sign(v) + " cyc", layers: v => String(v),
+    cut: v => Math.round(v * 1000) / 10 + "%", angle: v => v + "°", zoom: v => v.toFixed(2) + "×",
+    reps: v => "×" + v,
+  };
+  const P = {};
+  // With "Seamless loop" on, these motions snap to values that return to the first frame after one loop.
+  const snap = {
+    flow: v => Math.round(v),                                  // whole layers: the spiral is self-similar per layer
+    spin: v => Math.round(v * P.sides) / P.sides,              // the polygon looks identical after 1/sides of a turn
+    hue: v => Math.round(v),
+  };
+  const eff = k => P.loop && snap[k] ? snap[k](P[k]) : P[k];
+  const read = () => {
+    P.sides = parseInt($("sides").value, 10); P.loop = $("loop").checked;
+    for (const k of Object.keys(fmt)) P[k] = parseFloat($(k).value);
+    for (const k of Object.keys(fmt)) {
+      let txt = fmt[k](P[k]);
+      if (snap[k] && eff(k) !== P[k]) txt += " → " + +eff(k).toFixed(3);
+      $("o-" + k).textContent = txt;
+    }
+    estimate();
+  };
+
+  // ---------- color ----------
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  let stops = [];
+  function buildLut() { stops = PALETTES[palette].map(hex); }
+  function hueMatrix(deg) {
+    const a = deg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+    return [
+      0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928,
+      0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.140, 0.072 - c * 0.072 - s * 0.283,
+      0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072,
+    ];
+  }
+  const clamp8 = v => v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
+  // exact interpolation along the palette (no lookup table), as unrounded floats
+  function color(t, m) {
+    const x = Math.max(0, Math.min(1, t)) * (stops.length - 1);
+    const i = Math.min(stops.length - 2, Math.floor(x)), f = x - i, A = stops[i], B = stops[i + 1];
+    const r = A[0] + (B[0] - A[0]) * f, g = A[1] + (B[1] - A[1]) * f, b = A[2] + (B[2] - A[2]) * f;
+    return m ? [m[0] * r + m[1] * g + m[2] * b, m[3] * r + m[4] * g + m[5] * b, m[6] * r + m[7] * g + m[8] * b] : [r, g, b];
+  }
+
+  // A canvas fill colour has whole 8-bit steps, so a slowly changing band would brighten one level at a
+  // time across its whole area: a faint pulse. Each band is filled with a pattern instead: its exact colour
+  // plus a fixed per-pixel dither threshold, so pixels cross each step at different moments and the band
+  // changes smoothly. The thresholds use interleaved-gradient noise, which has no visible structure.
+  const TILE = 64, tile = document.createElement("canvas"); tile.width = tile.height = TILE;
+  const tctx = tile.getContext("2d"), timg = tctx.createImageData(TILE, TILE), thresh = new Float32Array(TILE * TILE);
+  for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) {
+    const v = 52.9829189 * ((0.06711056 * x + 0.00583715 * y) % 1);
+    thresh[y * TILE + x] = v - Math.floor(v);
+  }
+  function fillFor(ctx, c) {
+    const d = timg.data;
+    for (let k = 0, j = 0; k < thresh.length; k++, j += 4) {
+      const q = thresh[k];
+      d[j] = clamp8(Math.floor(c[0] + q)); d[j + 1] = clamp8(Math.floor(c[1] + q)); d[j + 2] = clamp8(Math.floor(c[2] + q)); d[j + 3] = 255;
+    }
+    tctx.putImageData(timg, 0, 0);
+    return ctx.createPattern(tile, "repeat");
+  }
+
+  // ---------- motion ----------
+  // Each polygon is inscribed in the previous one: its corners sit "Corner cut" of the way along the
+  // outer polygon's edges. That is one fixed turn + shrink per layer, so the stack is self-similar and
+  // flowing it by whole layers returns exactly to the first frame.
+  function state(t) {
+    const ph = t / P.dur;                                      // loop phase, continuous
+    const wave = P.wave > 0 ? Math.sin(2 * Math.PI * ph) : 0;
+    const cut = Math.min(0.49, Math.max(0.005, P.cut + P.wave * wave));
+    const n = P.sides, e = 2 * Math.PI / n;
+    const zx = (1 - cut) + cut * Math.cos(e), zy = cut * Math.sin(e);   // first inner corner, outer corner at (1,0)
+    return {
+      N: P.layers | 0,
+      shrink: Math.hypot(zx, zy),
+      turn: Math.atan2(zy, zx),
+      phi: eff("flow") * ph,                                   // layers flowed so far
+      rot: (P.angle + 360 * eff("spin") * ph) * Math.PI / 180,
+      zoom: P.zoom * (P.pulse > 0 ? Math.exp(P.pulse * Math.sin(2 * Math.PI * ph)) : 1),
+      hue: 360 * eff("hue") * ph,
+    };
+  }
+
+  // ---------- render ----------
+  // Exports are drawn at 2× on a scratch canvas and averaged down, for cleaner edges where thin slivers
+  // meet along the spiral arms. The live preview draws directly so it stays smooth.
+  const scratch = document.createElement("canvas"), sctx = scratch.getContext("2d", { alpha: false });
+  function render(ctx, W, H, t, ss = 1) {
+    if (ss === 1) { paint(ctx, W, H, t); return; }
+    if (scratch.width !== W * ss || scratch.height !== H * ss) { scratch.width = W * ss; scratch.height = H * ss; }
+    paint(sctx, W * ss, H * ss, t);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(scratch, 0, 0, W, H);
+    ctx.restore();
+  }
+  function paint(ctx, W, H, t) {
+    const S = state(t), N = S.N, n = P.sides;
+    const m = S.hue % 360 ? hueMatrix(S.hue) : null;
+    // framing taken from the still: spiral centre at 73.7% across, mid height; scale follows a 16:9 frame
+    const ref = Math.min(H, W * 9 / 16) || H;
+    const ox = W * 0.737, oy = H * 0.5;
+    const unit = ref * 1.91 * S.zoom * Math.SQRT2;             // circumradius of the outermost polygon
+    const f = S.phi - Math.floor(S.phi);
+    const lnS = Math.log(S.shrink), e = 2 * Math.PI / n, base = Math.PI / n;
+    ctx.fillStyle = fillFor(ctx, color(0, m));
+    ctx.fillRect(0, 0, W, H);
+    // Colour is a function of depth u: 0 at the background tone, 1 at the lightest. Layers at u <= 0 are
+    // background-coloured and layers deeper than N-1 share the lightest tone, so neither needs drawing:
+    // a layer fades in from the background as it flows outward instead of popping in.
+    for (let i = 1; i <= N; i++) {
+      const u = i - f;                                         // continuous depth of this layer
+      const R = unit * Math.exp(lnS * u);
+      if (R < 0.3) break;
+      const a = base + S.rot + u * S.turn;
+      ctx.beginPath();
+      for (let k = 0; k < n; k++) {
+        const ang = a + k * e;
+        const x = ox + R * Math.cos(ang), y = oy + R * Math.sin(ang);
+        k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = fillFor(ctx, color(u / (N - 1), m));
+      ctx.fill();
+      if (u >= N - 1) break;                                   // everything deeper is the same lightest tone
+    }
+  }
+
+  // ---------- preview loop ----------
+  const view = $("view"), vctx = view.getContext("2d");
+  function fit() {
+    const r = view.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    view.width = Math.max(2, Math.round(r.width * dpr)); view.height = Math.max(2, Math.round(r.height * dpr));
+  }
+  new ResizeObserver(() => { fit(); draw(); }).observe(view);
+
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let playing = !reduce, t = 0, last = performance.now(), scrubbing = false;
+  function draw() { if (stops.length) render(vctx, view.width, view.height, t); updateTime(); }
+  function updateTime() {
+    const ph = ((t % P.dur) + P.dur) % P.dur;
+    $("time").textContent = ph.toFixed(2) + " / " + P.dur.toFixed(1) + "s";
+    if (!scrubbing) $("scrub").value = Math.round(ph / P.dur * 1000);
+  }
+  function tick(now) {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (playing && !scrubbing) {
+      t += dt * P.speed;
+      if (P.loop) t %= P.dur;                          // wrap cleanly; with the loop off time keeps running
+      draw();
+    }
+    requestAnimationFrame(tick);
+  }
+  function setPlaying(v) {
+    playing = v;
+    $("play").setAttribute("aria-label", v ? "Pause" : "Play");
+    $("ico").innerHTML = v
+      ? '<rect x="2" y="1" width="3.5" height="12" fill="currentColor"/><rect x="8.5" y="1" width="3.5" height="12" fill="currentColor"/>'
+      : '<path d="M3 1.5 L12.5 7 L3 12.5 Z" fill="currentColor"/>';
+  }
+  $("play").addEventListener("click", () => setPlaying(!playing));
+  document.addEventListener("keydown", e => {
+    if (e.key === " " && !e.altKey && !e.ctrlKey && !e.metaKey && !/INPUT|SELECT|BUTTON|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); setPlaying(!playing); }
+  });
+  $("scrub").addEventListener("pointerdown", () => scrubbing = true);
+  window.addEventListener("pointerup", () => scrubbing = false);
+  $("scrub").addEventListener("input", e => { t = (e.target.value / 1000) * P.dur; render(vctx, view.width, view.height, t); updateTime(); });
+
+  document.querySelectorAll("input, select").forEach(el => el.addEventListener("input", () => { read(); if (!playing) draw(); }));
+  $("reset").addEventListener("click", () => {
+    for (const [k, v] of Object.entries(still)) $(k).value = v;
+    t = 0; read(); draw(); setPlaying(false);
+  });
+
+  // palette swatches
+  const sw = $("swatches");
+  for (const [name, stops] of Object.entries(PALETTES)) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "swatch"; b.id = "pal-" + name;
+    b.setAttribute("aria-label", name[0].toUpperCase() + name.slice(1) + " palette");
+    b.setAttribute("aria-pressed", String(name === palette));
+    b.style.background = `linear-gradient(90deg, ${stops.join(",")})`;
+    b.addEventListener("click", () => {
+      palette = name; buildLut();
+      sw.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      if (!playing) draw();
+    });
+    sw.appendChild(b);
+  }
+
+  // ---------- export ----------
+  let cancelled = false, lastFile = null;
+
+  function estimate() {
+    const [w, h] = $("res").value.split("x").map(Number), fps = +$("fps").value;
+    const secs = P.dur * P.reps;
+    $("est").textContent = `${secs.toFixed(1)} s · ${Math.round(secs * fps)} frames · up to ${(Math.min(60e6, Math.max(6e6, w * h * fps * 0.2)) * secs / 8e6).toFixed(1)} MB`;
+  }
+  const setStatus = (msg, warn) => { $("status").textContent = msg; $("status").classList.toggle("warn", !!warn); };
+
+  // H.264 first (plays everywhere, QuickTime included); VP9 / AV1 in MP4 only where a browser has no H.264 encoder.
+  async function pickCodec(w, h, fps, bitrate) {
+    const tries = [
+      ...["avc1.640034", "avc1.640033", "avc1.64002a", "avc1.640028", "avc1.4d0034", "avc1.4d0028", "avc1.42e034", "avc1.42001f"]
+        .map(codec => ({ mux: "avc", codec, extra: { avc: { format: "avc" } } })),
+      { mux: "vp9", codec: "vp09.00.41.08" }, { mux: "vp9", codec: "vp09.00.10.08" },
+      { mux: "av1", codec: "av01.0.08M.08" }, { mux: "av1", codec: "av01.0.04M.08" },
+    ];
+    for (const c of tries) {
+      const cfg = { codec: c.codec, width: w, height: h, bitrate, framerate: fps, ...(c.extra || {}) };
+      try { const r = await VideoEncoder.isConfigSupported(cfg); if (r.supported) return { config: r.config, mux: c.mux }; } catch {}
+    }
+    return null;
+  }
+
+  async function exportMp4() {
+    if (!("VideoEncoder" in window) || !window.Mp4Muxer) {
+      setStatus("This browser can't encode MP4 here. Open the page in a current Chrome, Edge, Firefox or Safari.", true); return;
+    }
+    const [w, h] = $("res").value.split("x").map(Number), fps = +$("fps").value;
+    const total = Math.round(P.dur * P.reps * fps);
+    const bitrate = Math.round(Math.min(60e6, Math.max(6e6, w * h * fps * 0.2)));
+    const pick = await pickCodec(w, h, fps, bitrate);
+    if (!pick) { setStatus(`This browser has no video encoder for ${w}×${h} at ${fps} fps. Try a smaller size or frame rate.`, true); return; }
+
+    cancelled = false;
+    $("export").disabled = true; $("cancel").hidden = false; $("prog").style.width = "0";
+    const wasPlaying = playing; setPlaying(false);
+    setStatus("Rendering frames…");
+
+    const canvas = document.createElement("canvas"); canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext("2d", { alpha: false });
+    const muxer = new Mp4Muxer.Muxer({
+      target: new Mp4Muxer.ArrayBufferTarget(),
+      video: { codec: pick.mux, width: w, height: h, frameRate: fps },
+      fastStart: "in-memory",
+    });
+    let encErr = null;
+    const encoder = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: e => encErr = e });
+    encoder.configure(pick.config);
+
+    const start = performance.now();
+    try {
+      for (let k = 0; k < total; k++) {
+        if (cancelled || encErr) break;
+        render(ctx, w, h, k / fps, 2);
+        const frame = new VideoFrame(canvas, { timestamp: Math.round(k * 1e6 / fps), duration: Math.round(1e6 / fps) });
+        encoder.encode(frame, { keyFrame: k % (fps * 10) === 0 });
+        frame.close();
+        while (encoder.encodeQueueSize > 6) await new Promise(r => setTimeout(r, 4));
+        if (k % 4 === 0) {
+          $("prog").style.width = ((k + 1) / total * 100).toFixed(1) + "%";
+          const el = (performance.now() - start) / 1000, rem = el / (k + 1) * (total - k - 1);
+          setStatus(`Encoding frame ${k + 1} of ${total} · about ${Math.ceil(rem)} s left`);
+          await new Promise(r => setTimeout(r, 0));
+        }
+      }
+      if (encErr) throw encErr;
+      if (cancelled) { encoder.close(); setStatus("Export cancelled."); return; }
+      await encoder.flush(); encoder.close();
+      muxer.finalize();
+      const buf = muxer.target.buffer;
+      $("prog").style.width = "100%";
+      const name = `greenhue-vortex-${w}x${h}-${fps}fps${P.loop ? "-loop" : ""}.mp4`;
+      lastFile = { name, blob: new Blob([buf], { type: "video/mp4" }) };
+      const url = URL.createObjectURL(lastFile.blob);
+      $("out").src = url; $("result").hidden = false; $("out").play().catch(() => {});
+      const codecName = { avc: "H.264", vp9: "VP9", av1: "AV1" }[pick.mux];
+      $("outmeta").textContent = `${name} · ${(buf.byteLength / 1e6).toFixed(1)} MB · ${codecName}`;
+      saveFile();
+    } catch (e) {
+      try { encoder.close(); } catch {}
+      setStatus("Export failed: " + (e && e.message || e) + ". Try a smaller size or frame rate.", true);
+    } finally {
+      $("export").disabled = false; $("cancel").hidden = true;
+      if (wasPlaying) setPlaying(true);
+    }
+  }
+
+  // A plain <a download>, which also works inside the tools iframe.
+  function saveFile() {
+    if (!lastFile) return;
+    const url = URL.createObjectURL(lastFile.blob), a = document.createElement("a");
+    a.href = url; a.download = lastFile.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    setStatus("Saved " + lastFile.name + ".");
+  }
+
+  $("export").addEventListener("click", exportMp4);
+  $("cancel").addEventListener("click", () => cancelled = true);
+  $("save").addEventListener("click", saveFile);
+
+  // ---------- boot ----------
+  buildLut(); read(); fit(); setPlaying(playing); draw();
+  requestAnimationFrame(n => { last = n; tick(n); });
+})();
+</script>
+</body>
+</html>

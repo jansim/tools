@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>tools — simson.io</title>
 <meta name="description" content="Small tools to do specific tasks.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M20 4L12 28' stroke='%23DC3522' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" id="favicon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M20 4L12 28' stroke='%23DC3522' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="search" type="application/opensearchdescription+xml" title="simson.io tools" href="opensearch.xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -35,6 +35,13 @@
   --sans: 'Roboto', system-ui, sans-serif;
   --mono: 'Roboto Mono', ui-monospace, monospace;
   --emoji: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+}
+/* The media collection swaps the red accent for forest green across the whole chrome. */
+body.set-media {
+  --accent: #2F6B3A;
+  --accent-ink: #22512B;
+  --accent-bg: #EBF4ED;
+  --accent-line: #A8CBB0;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -90,6 +97,7 @@ body.frame-focused.frame-same-origin kbd.mod-p { opacity: 1; }
 .crumbs { display: flex; align-items: center; min-width: 0; overflow: hidden; white-space: nowrap; }
 .crumbs a { text-decoration: none; flex-shrink: 0; }
 .crumbs a:hover { color: var(--accent-ink); }
+.crumb-set { display: inline-flex; flex-shrink: 0; }
 .slash { color: var(--accent); flex-shrink: 0; }
 /* "simson.io/" collapses away while a tool is open */
 .crumb-site {
@@ -122,6 +130,17 @@ body.is-tool .crumb-site {
 .icon-btn.square { width: 44px; justify-content: center; padding: 0; }
 .rail-toggle { margin-left: -8px; gap: 6px; }
 .copied { color: var(--accent-ink); }
+/* tools / media switcher. Media is a second, rarely used collection with its own accent (forest green). */
+.set-switch { display: inline-flex; align-items: center; gap: 2px; padding: 2px; margin-right: 6px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--soft); }
+.set-switch button {
+  height: 38px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 4px;
+  background: transparent; color: var(--muted); font-size: 14px; cursor: pointer;
+}
+.set-switch button:hover { color: var(--ink); }
+.set-switch button[aria-pressed="true"] { background: var(--bg); color: var(--accent-ink); font-weight: 400; box-shadow: 0 0 0 1px var(--line-strong); }
+.set-switch .dot { width: 8px; height: 8px; border-radius: 50%; background: #DC3522; }
+.set-switch [data-set="media"] .dot { background: #2F6B3A; }
+.set-switch button[aria-pressed="false"] .dot { opacity: 0.45; }
 .divider { width: 1px; height: 24px; background: var(--line); margin: 0 6px; }
 body:not(.is-tool) .tool-only { display: none !important; }
 
@@ -162,6 +181,13 @@ body:not(.is-tool) .tool-only { display: none !important; }
 .tile-tags { flex: 1; display: flex; flex-wrap: wrap; gap: 0 10px; }
 .tile-foot .icon-btn { color: var(--muted); }
 .notice { color: var(--muted); }
+/* output kind of a media tool (image / video): a filter above the grid (styled like the set switch) and a badge on each card */
+.out-filter { display: flex; align-items: center; gap: 12px; font-size: 14px; color: var(--muted); }
+.out-filter small { color: var(--faint); font-size: 12px; }
+.shot { position: relative; }
+.out-badges { position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; }
+.out-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; background: rgba(255,255,255,0.94); border: 1px solid var(--line-strong); color: var(--ink); font: 400 12px/1.3 var(--sans); }
+.out-badge svg { color: var(--accent); }
 
 /* ---------- tool view ---------- */
 body.is-tool { height: 100vh; height: 100dvh; overflow: hidden; }
@@ -260,6 +286,7 @@ body.is-tool .search-btn { flex-basis: 320px; }
 }
 @media (max-width: 720px) {
   .rail, .rail-toggle, .divider, .nav-right .kbd-hint { display: none !important; }
+  .set-switch { margin-right: 0; }
   .nav-left { flex-basis: 100%; order: -1; }
   .search-btn { flex: 1 1 200px; }
   .nav-right { flex: 0 0 auto; }
@@ -277,7 +304,7 @@ body.is-tool .search-btn { flex-basis: 320px; }
         <kbd>b</kbd>
       </button>
       <span class="crumbs">
-        <span class="crumb-site"><a href="https://simson.io/">simson.io</a><span class="slash" aria-hidden="true">/</span></span><a href="./" id="homeLink" aria-current="page">tools</a>
+        <span class="crumb-site"><a href="https://simson.io/">simson.io</a><span class="slash" aria-hidden="true">/</span></span><a href="./" id="homeLink" data-set="tools" aria-current="page">tools</a><span class="crumb-set" id="crumbSet" hidden><span class="slash" aria-hidden="true">/</span><a href="./#media" id="setLink" data-set="media">media</a></span>
         <span class="slash tool-only" aria-hidden="true">/</span><span class="ico crumb-ico tool-only" id="crumbEmoji" aria-hidden="true"></span><span class="crumb-tool tool-only" id="crumbTool" aria-current="page"></span>
       </span>
     </div>
@@ -305,6 +332,10 @@ body.is-tool .search-btn { flex-basis: 320px; }
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg><kbd class="kbd-hint">esc</kbd>
       </button>
       <span class="divider tool-only" aria-hidden="true"></span>
+      <div class="set-switch" role="group" aria-label="Collection" title="Switch between tools and media (m)">
+        <button type="button" data-set="tools" aria-pressed="true"><span class="dot" aria-hidden="true"></span>tools</button>
+        <button type="button" data-set="media" aria-pressed="false"><span class="dot" aria-hidden="true"></span>media<kbd class="kbd-hint">m</kbd></button>
+      </div>
       <a class="icon-btn square" href="https://github.com/jansim/tools" aria-label="Source on GitHub" title="jansim/tools on GitHub">
         <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6"/><path d="M18 9.2c0 4.5-6 3.6-11.2 8"/></svg>
       </a>
@@ -318,8 +349,8 @@ body.is-tool .search-btn { flex-basis: 320px; }
 <main class="home" id="home">
   <div class="home-head">
     <div>
-      <h1>tools</h1>
-      <p>Small tools to do specific tasks.</p>
+      <h1 id="homeTitle">tools</h1>
+      <p id="homeSub">Small tools to do specific tasks.</p>
     </div>
     <p class="hints">
       <span class="keys"><kbd class="mod-p"></kbd> search</span>
@@ -327,6 +358,7 @@ body.is-tool .search-btn { flex-basis: 320px; }
       <button type="button" class="link-btn" data-action="help"><kbd>h</kbd> shortcuts</button>
     </p>
   </div>
+  <div class="out-filter" id="outFilter" hidden></div>
   <div class="tag-cloud" id="tagCloud"></div>
   <div class="grid" id="grid"><p class="notice">Loading tools…</p></div>
 </main>
@@ -344,7 +376,7 @@ body.is-tool .search-btn { flex-basis: 320px; }
   <button type="button" class="scrim" data-action="close-palette" aria-label="Close search" tabindex="-1"></button>
   <div class="palette" role="dialog" aria-modal="true" aria-label="Search tools">
     <label class="palette-input">
-      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#DC3522" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" style="color: var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       <span class="sr-only">Search tools</span>
       <input id="searchInput" type="text" placeholder="Search tools, or #tag" autocomplete="off" spellcheck="false" aria-controls="results">
       <span class="count" id="count"></span>
@@ -389,6 +421,7 @@ body.is-tool .search-btn { flex-basis: 320px; }
     [['⇧', '↵'], 'Open the selected tool in a new tab'],
     [['1', '…', '9'], 'Open the nth tool'],
     [['b'], 'Show / hide the tool sidebar'],
+    [['m'], 'Switch between tools and media'],
     [[','], 'Previous tool'],
     [['.'], 'Next tool'],
     [['o'], 'Open current tool in a new tab'],
@@ -406,64 +439,103 @@ body.is-tool .search-btn { flex-basis: 320px; }
     set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   };
 
+  // Two collections: "tools" at the repo root, and "media" (media heavy generators) in media/ with its
+  // own registry, fetched only when someone switches to it or opens a #media link.
+  const SETS = {
+    tools: { sub: 'Small tools to do specific tasks.', color: '#DC3522' },
+    media: { sub: 'Generators for images and video. Heavier pages, loaded only when you open them.', color: '#2F6B3A' }
+  };
+  const dirOf = (set) => (set === 'tools' ? '' : set + '/');
+  const lists = {};    // set -> promise of its normalized list, fetched once
   let TOOLS = [];
   const state = {
+    set: 'tools',
     active: null,
     q: '',
     sel: 0,
+    output: '',          // media landing filter: '', 'image' or 'video'
     railOpen: store.get('tools.rail') !== 'closed',
     lastFocus: null
   };
 
   // Fill in defaults so the rest of the code can rely on every field.
-  function normalize(t) {
+  function normalize(t, set) {
     const local = !t.url;
+    const dir = dirOf(set);
     return {
+      set,
       slug: t.slug,
       name: t.name || t.slug,
       emoji: t.emoji || '',
       description: t.description || '',
       tags: Array.isArray(t.tags) ? t.tags : [],
       keywords: Array.isArray(t.keywords) ? t.keywords : [],
-      url: t.url || ('./' + t.slug + '/'),
+      // What a media tool produces: "image", "video", or both as an array.
+      output: [].concat(t.output || []).filter((o) => OUTPUTS[o]),
+      url: t.url || ('./' + dir + t.slug + '/'),
       screenshot: t.screenshot || null,
       embed: t.embed !== false,
-      source: t.source || (local ? REPO + '/tree/main/' + t.slug : null),
+      source: t.source || (local ? REPO + '/tree/main/' + dir + t.slug : null),
       external: !local
     };
   }
 
+  // Output kinds of media tools, with a small stroke icon for badges and the filter.
+  const OUTPUTS = {
+    image: { label: 'Image', icon: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/>' },
+    video: { label: 'Video', icon: '<rect x="3" y="5" width="13" height="14" rx="2"/><path d="M16 10l5-3v10l-5-3"/>' }
+  };
+  const outIcon = (o) => '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + OUTPUTS[o].icon + '</svg>';
+  const outBadges = (t) => t.output.length
+    ? '<span class="out-badges">' + t.output.map((o) => '<span class="out-badge">' + outIcon(o) + OUTPUTS[o].label.toLowerCase() + '</span>').join('') + '</span>'
+    : '';
+
   const num = (i) => (i < 9 ? String(i + 1) : '·');
   const absUrl = (t) => new URL(t.url, location.href).href;
-  const shareUrl = (t) => location.origin + location.pathname + '#' + t.slug;
+  const hashFor = (t) => (t.set === 'media' ? 'media/' : '') + t.slug;
+  const shareUrl = (t) => location.origin + location.pathname + '#' + hashFor(t);
+  const setNoun = () => (state.set === 'media' ? ' media tools' : ' tools');
   // The tool's emoji as an icon, its stand-in for a logo. Decorative: the name always follows.
   const emo = (t) => t.emoji ? '<span class="ico" aria-hidden="true">' + esc(t.emoji) + '</span>' : '';
   const shot = (t) => t.screenshot
-    ? '<span class="shot"><img src="' + esc(t.screenshot) + '" alt="" loading="lazy"></span>'
-    : '<span class="shot">' + (t.emoji ? emo(t) : esc(t.slug)) + '</span>';
+    ? '<span class="shot"><img src="' + esc(t.screenshot) + '" alt="" loading="lazy">' + outBadges(t) + '</span>'
+    : '<span class="shot">' + (t.emoji ? emo(t) : esc(t.slug)) + outBadges(t) + '</span>';
 
   function filter(q) {
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     return TOOLS.filter((t) => {
-      const hay = [t.name, t.description, t.slug, ...t.tags, ...t.keywords].join(' ').toLowerCase();
+      const hay = [t.name, t.description, t.slug, ...t.tags, ...t.keywords, ...t.output].join(' ').toLowerCase();
       // Initials of the name and slug, so "wc" finds "Word Count".
       const initials = [t.name, t.slug].map((s) => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map((p) => p[0]).join(''));
       return words.every((w) => w[0] === '#'
-        ? t.tags.some((g) => g.toLowerCase().startsWith(w.slice(1)))
+        ? t.tags.concat(t.output).some((g) => g.toLowerCase().startsWith(w.slice(1)))
         : hay.includes(w) || initials.some((a) => a.startsWith(w)));
     });
   }
 
   /* ---------- landing ---------- */
   function renderHome() {
+    // Filter by output (image / video) when the collection uses that field, i.e. media.
+    const outs = Object.keys(OUTPUTS).filter((o) => TOOLS.some((t) => t.output.includes(o)));
+    if (!outs.includes(state.output)) state.output = '';
+    $('outFilter').hidden = !outs.length;
+    $('outFilter').innerHTML = outs.length
+      ? '<span id="outLabel">Output</span><span class="set-switch" role="group" aria-labelledby="outLabel">' +
+        [''].concat(outs).map((o) =>
+          '<button type="button" data-output="' + o + '" aria-pressed="' + (state.output === o) + '">' +
+            (o ? outIcon(o) + OUTPUTS[o].label : 'All') + ' <small>' + (o ? TOOLS.filter((t) => t.output.includes(o)).length : TOOLS.length) + '</small>' +
+          '</button>').join('') + '</span>'
+      : '';
+    const shown = TOOLS.filter((t) => !state.output || t.output.includes(state.output));
+
     const counts = {};
-    TOOLS.forEach((t) => t.tags.forEach((g) => { counts[g] = (counts[g] || 0) + 1; }));
+    shown.forEach((t) => t.tags.forEach((g) => { counts[g] = (counts[g] || 0) + 1; }));
     $('tagCloud').innerHTML = Object.keys(counts)
       .sort((a, b) => counts[b] - counts[a] || a.localeCompare(b))
       .map((g) => '<button type="button" class="tag-btn" data-tag="' + esc(g) + '">#' + esc(g) + ' <small>' + counts[g] + '</small></button>')
       .join('');
 
-    $('grid').innerHTML = TOOLS.map((t, i) =>
+    $('grid').innerHTML = shown.map((t) => [t, TOOLS.indexOf(t)]).map(([t, i]) =>
       '<article class="tile">' +
         '<button type="button" class="tile-main" data-open="' + esc(t.slug) + '">' +
           shot(t) +
@@ -493,28 +565,44 @@ body.is-tool .search-btn { flex-basis: 320px; }
     const cur = (t) => (t.slug === state.active ? ' aria-current="page"' : '');
     if (!open) { rail.innerHTML = ''; return; }
     rail.innerHTML =
-      '<div class="rail-head"><span class="mono">' + TOOLS.length + ' tools</span>' +
+      '<div class="rail-head"><span class="mono">' + TOOLS.length + setNoun() + '</span>' +
       '<button type="button" class="link-btn" data-action="help"><kbd>h</kbd> shortcuts</button></div>' +
       '<ul>' + TOOLS.map((t, i) =>
         '<li><button type="button" class="rail-item" data-open="' + esc(t.slug) + '"' + cur(t) + '>' + emo(t) + '<span class="rail-name">' + esc(t.name) + '</span>' + kbd(num(i)) + '</button></li>'
       ).join('') + '</ul>';
   }
 
+  function renderSet() {
+    const S = SETS[state.set], title = state.set;
+    document.body.classList.toggle('set-media', state.set === 'media');
+    document.querySelectorAll('.set-switch [data-set]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.set === state.set)));
+    $('crumbSet').hidden = state.set !== 'media';
+    $('homeTitle').textContent = title;
+    $('homeSub').textContent = S.sub;
+    $('searchBtn').querySelector('span').textContent = 'Search ' + title;
+    $('searchBtn').setAttribute('aria-label', 'Search ' + title);
+    $('searchInput').placeholder = 'Search ' + title + ', or #tag';
+    $('favicon').href = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M20 4L12 28' stroke='" +
+      encodeURIComponent(S.color) + "' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E";
+  }
+
   function render() {
+    renderSet();
     const t = TOOLS.find((x) => x.slug === state.active);
     if (!t) state.active = null;
     document.body.classList.toggle('is-tool', !!t);
     $('home').hidden = !!t;
     $('stage').hidden = !t;
-    $('homeLink').setAttribute('aria-current', t ? 'false' : 'page');
+    $('homeLink').setAttribute('aria-current', !t && state.set === 'tools' ? 'page' : 'false');
+    $('setLink').setAttribute('aria-current', !t && state.set === 'media' ? 'page' : 'false');
     renderRail();
     const frame = $('frame');
     if (!t) {
-      document.title = 'tools — simson.io';
+      document.title = state.set + ' — simson.io';
       if (frame.getAttribute('src')) frame.removeAttribute('src');
       return;
     }
-    document.title = t.name + ' — tools';
+    document.title = t.name + ' — ' + state.set;
     $('crumbTool').textContent = t.name;
     $('crumbEmoji').textContent = t.emoji;
     $('crumbEmoji').hidden = !t.emoji;
@@ -529,37 +617,84 @@ body.is-tool .search-btn { flex-basis: 320px; }
     syncFrameFocus();
   }
 
+  // #<slug> is a tool, #media is the media landing page, #media/<slug> a media tool.
+  function parseHash() {
+    const h = decodeURIComponent(location.hash.slice(1));
+    if (h === 'media' || h.startsWith('media/')) return { set: 'media', slug: h.slice(6) || null };
+    return { set: 'tools', slug: h || null };
+  }
+
+  function loadSet(set) {
+    return lists[set] ||= fetch(dirOf(set) + 'tools.json', { cache: 'no-cache' })
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then((data) => data.filter((t) => t && t.slug).map((t) => normalize(t, set)))
+      .catch((err) => { delete lists[set]; throw err; });
+  }
+
+  let routeSeq = 0;
   function route() {
-    state.active = decodeURIComponent(location.hash.slice(1)) || null;
-    render();
+    const { set, slug } = parseHash();
+    const seq = ++routeSeq;
+    const fresh = set !== state.set || !TOOLS.length;
+    state.set = set;
+    state.active = slug;
+    if (fresh) {
+      TOOLS = [];
+      renderSet();
+      $('grid').innerHTML = '<p class="notice">Loading ' + set + '…</p>';
+      $('tagCloud').innerHTML = '';
+    }
+    loadSet(set).then((list) => {
+      if (seq !== routeSeq) return;
+      if (TOOLS !== list) { TOOLS = list; renderHome(); }
+      render();
+    }).catch((err) => {
+      if (seq !== routeSeq) return;
+      state.active = null;
+      render();
+      $('grid').innerHTML = '<p class="notice">Could not load ' + dirOf(set) + 'tools.json (' + esc(err.message) + '). Serve this folder over HTTP, e.g. <code>python3 -m http.server</code>.</p>';
+    });
   }
 
   function openTool(t, newTab) {
     if (!t) return;
     if (newTab) { window.open(t.url, '_blank', 'noopener'); return; }
     closePalette(false);
-    if (location.hash.slice(1) !== t.slug) location.hash = t.slug; else render();
+    if (location.hash.slice(1) !== hashFor(t)) location.hash = hashFor(t); else render();
   }
 
-  // ?q=… comes from the browser's search bar (opensearch.xml). An exact or
-  // only match opens the tool; anything else opens the palette with the query.
+  // ?q=… comes from the browser's search bar (opensearch.xml). Searches the set
+  // in the hash (tools by default). An exact or only match opens the tool;
+  // anything else opens the palette with the query.
   function searchFromUrl() {
     const params = new URLSearchParams(location.search);
-    const q = (params.get('q') || '').trim();
     if (!params.has('q')) return;
+    const q = (params.get('q') || '').trim();
     params.delete('q');
     const rest = params.toString();
     history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
     if (!q) return;
-    const lq = q.toLowerCase();
-    const list = filter(q);
-    const hit = TOOLS.find((t) => t.slug === lq || t.name.toLowerCase() === lq) || (list.length === 1 ? list[0] : null);
-    if (hit) openTool(hit); else openPalette(q);
+    // route() already asked for this list and sets TOOLS before this runs.
+    loadSet(parseHash().set).then(() => {
+      const lq = q.toLowerCase();
+      const list = filter(q);
+      const hit = TOOLS.find((t) => t.slug === lq || t.name.toLowerCase() === lq) || (list.length === 1 ? list[0] : null);
+      if (hit) openTool(hit); else openPalette(q);
+    }).catch(() => {});
   }
 
-  function goHome() {
-    history.pushState(null, '', location.pathname + location.search);
+  function goHome(set = state.set) {
+    history.pushState(null, '', location.pathname + location.search + (set === 'tools' ? '' : '#' + set));
     route();
+  }
+
+  function switchSet(set) {
+    set = set || (state.set === 'media' ? 'tools' : 'media');
+    if (set === state.set && !state.active) return;
+    closePalette(false);
+    state.q = '';
+    state.output = '';
+    goHome(set);
   }
 
   function step(d) {
@@ -614,7 +749,7 @@ body.is-tool .search-btn { flex-basis: 320px; }
     const list = filter(state.q);
     const n = list.length;
     state.sel = Math.min(state.sel, Math.max(0, n - 1));
-    $('count').textContent = state.q.trim() ? n + ' of ' + TOOLS.length : TOOLS.length + ' tools';
+    $('count').textContent = state.q.trim() ? n + ' of ' + TOOLS.length : TOOLS.length + setNoun();
     if (!n) {
       $('results').innerHTML = '<div class="empty">Nothing matches “' + esc(state.q) + '”. <span class="keys">' + kbd('esc') + ' clears</span></div>';
       $('preview').hidden = true;
@@ -640,7 +775,7 @@ body.is-tool .search-btn { flex-basis: 320px; }
     p.innerHTML = shot(t) +
       '<span class="preview-name">' + emo(t) + '<span>' + esc(t.name) + '</span>' + '</span>' +
       '<span class="preview-desc">' + esc(t.description) + '</span>' +
-      '<span class="preview-url">' + esc(t.external ? absUrl(t) : (location.host + location.pathname + '#' + t.slug)) + '</span>';
+      '<span class="preview-url">' + esc(t.external ? absUrl(t) : (location.host + location.pathname + '#' + hashFor(t))) + '</span>';
   }
 
   function select(i) {
@@ -701,6 +836,7 @@ body.is-tool .search-btn { flex-basis: 320px; }
     if (k === 'h' || k === '?') { e.preventDefault(); openHelp(); return; }
     if (/^[1-9]$/.test(k)) { const t = TOOLS[+k - 1]; if (t) { e.preventDefault(); openTool(t); } return; }
     if (k === 'b') { e.preventDefault(); toggleRail(); return; }
+    if (k === 'm') { e.preventDefault(); switchSet(); return; }
     if (!state.active) return;
     const t = TOOLS.find((x) => x.slug === state.active);
     if (k === 'Escape') { e.preventDefault(); goHome(); return; }
@@ -739,6 +875,15 @@ body.is-tool .search-btn { flex-basis: 320px; }
     if (tagEl) { e.preventDefault(); openPalette('#' + tagEl.dataset.tag + ' '); return; }
     const openEl = e.target.closest('[data-open]');
     if (openEl) { openTool(TOOLS.find((t) => t.slug === openEl.dataset.open), e.shiftKey || e.metaKey || e.ctrlKey); return; }
+    const outEl = e.target.closest('[data-output]');
+    if (outEl) {
+      state.output = outEl.dataset.output;
+      renderHome();
+      $('outFilter').querySelector('[data-output="' + state.output + '"]').focus();
+      return;
+    }
+    const setEl = e.target.closest('[data-set]');
+    if (setEl) { e.preventDefault(); switchSet(setEl.dataset.set); return; }
     const action = e.target.closest('[data-action]');
     if (action) {
       const a = action.dataset.action;
@@ -753,7 +898,6 @@ body.is-tool .search-btn { flex-basis: 320px; }
   });
   $('searchInput').addEventListener('input', (e) => { state.q = e.target.value; state.sel = 0; renderResults(); });
   $('searchBtn').addEventListener('click', () => openPalette());
-  $('homeLink').addEventListener('click', (e) => { e.preventDefault(); goHome(); });
   $('closeBtn').addEventListener('click', goHome);
   $('prevBtn').addEventListener('click', () => step(-1));
   $('nextBtn').addEventListener('click', () => step(1));
@@ -768,17 +912,8 @@ body.is-tool .search-btn { flex-basis: 320px; }
     '<dt>' + keys.map(kbd).join('') + '</dt><dd>' + esc(label) + '</dd>'
   ).join('');
 
-  fetch('tools.json', { cache: 'no-cache' })
-    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then((data) => {
-      TOOLS = data.filter((t) => t && t.slug).map(normalize);
-      renderHome();
-      route();
-      searchFromUrl();
-    })
-    .catch((err) => {
-      $('grid').innerHTML = '<p class="notice">Could not load tools.json (' + esc(err.message) + '). Serve this folder over HTTP, e.g. <code>python3 -m http.server</code>.</p>';
-    });
+  route();
+  searchFromUrl();
 })();
 </script>
 </body>
