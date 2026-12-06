@@ -112,12 +112,13 @@ button.link:hover { color: var(--accent-ink); }
       <div class="group">
         <h2>Motion <button class="link" id="reset" type="button">Reset to still</button></h2>
         <div class="field"><label for="mode">Style</label>
-          <select id="mode"><option value="spiral" selected>Spiral flow (layers twist)</option><option value="zoom">Endless zoom in (no twist)</option></select>
+          <select id="mode"><option value="spiral" selected>Spiral flow (layers twist)</option><option value="zoom">Endless zoom in (no spiral turn)</option></select>
         </div>
         <div class="row"><label for="dur">Loop length</label><output id="o-dur"></output><input type="range" id="dur" min="2" max="30" step="0.5" value="10"></div>
         <div class="row"><label for="speed">Preview speed</label><output id="o-speed"></output><input type="range" id="speed" min="0.25" max="3" step="0.25" value="1"></div>
         <div class="row"><label for="flow">Zoom flow</label><output id="o-flow"></output><input type="range" id="flow" min="-30" max="30" step="1" value="6"></div>
         <div class="row"><label for="spin">Spin</label><output id="o-spin"></output><input type="range" id="spin" min="-2" max="2" step="0.25" value="0"></div>
+        <div class="row"><label for="twist">Twist</label><output id="o-twist"></output><input type="range" id="twist" min="-360" max="360" step="5" value="0"></div>
         <div class="row"><label for="wave">Twist breathing</label><output id="o-wave"></output><input type="range" id="wave" min="0" max="0.08" step="0.005" value="0.02"></div>
         <div class="row"><label for="pulse">Scale pulse</label><output id="o-pulse"></output><input type="range" id="pulse" min="0" max="0.6" step="0.02" value="0"></div>
         <div class="row"><label for="hue">Hue drift</label><output id="o-hue"></output><input type="range" id="hue" min="-2" max="2" step="0.25" value="0"></div>
@@ -174,11 +175,11 @@ button.link:hover { color: var(--accent-ink); }
   };
   let palette = "greenhue";
 
-  const still = { flow: 0, spin: 0, wave: 0, pulse: 0, hue: 0 };
+  const still = { flow: 0, spin: 0, twist: 0, wave: 0, pulse: 0, hue: 0 };
   const sign = v => (v > 0 ? "+" : "") + v;
   const fmt = {
     dur: v => v.toFixed(1) + " s", speed: v => v + "×",
-    flow: v => sign(v) + " layers", spin: v => sign(v) + " turn",
+    flow: v => sign(v) + " layers", spin: v => sign(v) + " turn", twist: v => sign(v) + "°",
     wave: v => "±" + Math.round(v * 1000) / 10 + "%", pulse: v => "±" + Math.round(v * 100) + "%",
     hue: v => sign(v) + " cyc", layers: v => String(v),
     cut: v => Math.round(v * 10000) / 100 + "%", angle: v => v + "°", zoom: v => v.toFixed(2) + "×",
@@ -288,6 +289,10 @@ button.link:hover { color: var(--accent-ink); }
       rot: (P.angle + 360 * eff("spin") * ph) * Math.PI / 180 + (zm ? phi * turn : 0),
       zoom: P.zoom * (pulse > 0 ? Math.exp(pulse * Math.sin(2 * Math.PI * ph)) : 1),
       hue: 360 * eff("hue") * ph,
+      // Twist: a layer at depth u is turned an extra twist·(u/N)² on top of the spiral. That depends only on
+      // depth, so as layers flow outward they keep twisting (the deep ones fastest, the outer ones settling),
+      // and the frame after whole layers is unchanged, so the loop stays seamless.
+      twist: P.twist * Math.PI / 180,
     };
   }
 
@@ -318,11 +323,16 @@ button.link:hover { color: var(--accent-ink); }
     // Colour is a function of depth u: 0 at the background tone, 1 at the lightest. Layers at u <= 0 are
     // background-coloured and layers deeper than N-1 share the lightest tone, so neither needs drawing:
     // a layer fades in from the background as it flows outward instead of popping in.
+    // A twisted layer no longer sits exactly in the one before it, so each layer is clipped to its parent
+    // (clips intersect, so clipping after every fill keeps each layer inside all the ones around it).
+    const tw = S.twist, clip = tw !== 0, uMax = Math.max(1, N - 1);
+    if (clip) ctx.save();
     for (let i = 1; i <= N; i++) {
       const u = i - f;                                         // continuous depth of this layer
       const R = unit * Math.exp(lnS * u);
       if (R < 0.3) break;
-      const a = base + S.rot + u * S.turn;
+      const ut = Math.max(0, u) / uMax;
+      const a = base + S.rot + u * S.turn + tw * ut * ut;
       ctx.beginPath();
       for (let k = 0; k < n; k++) {
         const ang = a + k * e;
@@ -332,8 +342,10 @@ button.link:hover { color: var(--accent-ink); }
       ctx.closePath();
       ctx.fillStyle = fillFor(ctx, color(u / (N - 1), m));
       ctx.fill();
+      if (clip) ctx.clip();
       if (u >= N - 1) break;                                   // everything deeper is the same lightest tone
     }
+    if (clip) ctx.restore();
   }
 
   // ---------- preview loop ----------
