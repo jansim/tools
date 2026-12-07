@@ -29,6 +29,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .fname input { field-sizing: content; min-width: 3ch; max-width: 40vw; border: 0; padding: 0; background: none; font: inherit; color: var(--muted); outline: none; }
 .spacer { flex: 1; }
 @media (max-width: 600px) { .mode-lbl { display: none; } }
+.notitlebar .bar { display: none; }
 
 /* Vditor, restyled to the site */
 #editor { flex: 1; min-height: 0; }
@@ -81,7 +82,13 @@ const ICONS = {
   single: icon('M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM7 9h10M7 13h10M7 17h6'),
 };
 
-let vd, mode = store('mode') === 'sv' ? 'sv' : 'ir';
+// URL options: ?titlebar=0 hides the top bar, ?view=side-by-side|single picks the view (without changing the saved one)
+const params = new URLSearchParams(location.search);
+const VIEWS = { 'side-by-side': 'sv', split: 'sv', sv: 'sv', single: 'ir', editor: 'ir', wysiwyg: 'ir', ir: 'ir' };
+const noTitlebar = /^(0|false|no|off|hide)$/i.test(params.get('titlebar') || '');
+if (noTitlebar) document.body.classList.add('notitlebar');
+
+let vd, mode = VIEWS[(params.get('view') || '').toLowerCase()] || (store('mode') === 'sv' ? 'sv' : 'ir');
 const getMd = () => (vd ? vd.getValue() : store('md') || '');
 
 // Single pane = Vditor's "instant rendering" mode (Obsidian-style); split = source + live preview.
@@ -106,10 +113,10 @@ function create(value) {
 function setMode(m) { const md = getMd(); mode = m; store('mode', m); create(md); }
 $('#modeBtn').onclick = () => setMode(mode === 'ir' ? 'sv' : 'ir');
 
-function setTools(show) {
+function setTools(show, save = true) {
   document.body.classList.toggle('notools', !show);
   $('#toolsBtn').setAttribute('aria-pressed', show);
-  store('tools', show ? '1' : '0');
+  if (save) store('tools', show ? '1' : '0');
 }
 $('#toolsBtn').onclick = () => setTools(document.body.classList.contains('notools'));
 
@@ -179,7 +186,7 @@ addEventListener('keydown', (e) => {
 }, true);
 
 $('#fname').value = store('name') || '';
-setTools(store('tools') !== '0');
+setTools(noTitlebar || store('tools') !== '0', false); // without the bar there's no button to bring the tools back
 create(store('md') || '');
 </script>
 </body>
