@@ -112,5 +112,15 @@
     "source": "https://github.com/zhengkyl/qrframe",
     "screenshot": "qrframe/screenshot.png",
     "added": "2026-12-06"
+  },
+  {
+    "slug": "markdown-editor",
+    "name": "Markdown Editor",
+    "emoji": "✍️",
+    "description": "Write Markdown in a clean WYSIWYG editor or a split source/preview view. Paste rich text or HTML from anywhere and it becomes Markdown.",
+    "tags": ["text", "markdown", "convert", "html"],
+    "keywords": ["md", "wysiwyg", "editor", "preview", "rich text", "html to markdown", "paste", "google docs", "word", "notes", "obsidian", "gfm"],
+    "screenshot": "markdown-editor/screenshot.png",
+    "added": "2026-12-07"
   }
 ]

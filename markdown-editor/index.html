@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Markdown Editor</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/marked@18.4.0/lib/marked.umd.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/turndown@7.2.5/dist/turndown.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/turndown-plugin-gfm@1.0.2/dist/turndown-plugin-gfm.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.5.1/dist/purify.min.js"></script>
+<style>
+:root {
+  --ink: #333333;
+  --muted: #666666;
+  --faint: #767676;
+  --line: #E8E8E8;
+  --line-strong: #D6D6D6;
+  --bg: #FFFFFF;
+  --soft: #FAFAFA;
+  --accent: #DC3522;
+  --accent-ink: #B32A1A;
+  --accent-bg: #FCEFED;
+  --radius: 6px;
+  --sans: 'Roboto', system-ui, sans-serif;
+  --mono: 'Roboto Mono', ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 300 16px/1.5 var(--sans);
+       display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button { font: inherit; color: inherit; }
+svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+/* top bar */
+.bar { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); min-height: 57px; }
+.ibtn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; height: 44px; padding: 0 10px;
+        border: 1px solid transparent; border-radius: var(--radius); background: none; cursor: pointer; color: var(--muted); font-weight: 400; white-space: nowrap; }
+.ibtn:hover { background: var(--soft); color: var(--ink); border-color: var(--line); }
+.ibtn[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-bg); border-color: transparent; }
+.ibtn.txt { font-size: 15px; }
+.fname { display: flex; align-items: center; min-width: 0; margin-left: 4px; color: var(--faint); font-size: 14px; border: 1px solid transparent;
+         border-radius: var(--radius); padding: 0 8px; height: 36px; cursor: text; }
+.fname:hover { border-color: var(--line); }
+.fname:focus-within { border-color: var(--line-strong); background: var(--soft); }
+.fname input { min-width: 3ch; max-width: 40vw; field-sizing: content; border: 0; background: none; padding: 0; font: inherit; color: var(--muted); outline: none; }
+.spacer { flex: 1; }
+.count { color: var(--faint); font-size: 13px; padding: 0 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* formatting tools */
+.tools { display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: thin; }
+.tools[hidden] { display: none; }
+.tools .ibtn { min-width: 40px; height: 40px; padding: 0 8px; }
+.tools .sep { width: 1px; height: 22px; background: var(--line); margin: 0 6px; flex: none; }
+.tools .ibtn b, .tools .ibtn i, .tools .ibtn s { font-size: 16px; }
+.tools .ibtn b { font-weight: 500; }
+.tools .lbl { font-size: 14px; font-weight: 500; }
+.tools.split-only-disabled [data-wys-only] { display: none; }
+@media (pointer: coarse) { .tools .ibtn { min-width: 44px; height: 44px; } }
+
+/* editor area */
+main { flex: 1; min-height: 0; display: grid; }
+.pane { overflow: auto; min-height: 0; min-width: 0; position: relative; }
+body[data-mode="single"] main { grid-template-columns: 1fr; }
+body[data-mode="single"] #srcPane, body[data-mode="single"] #prevPane { display: none; }
+body[data-mode="split"] main { grid-template-columns: 1fr 1fr; }
+body[data-mode="split"] #wysPane { display: none; }
+#prevPane { border-left: 1px solid var(--line); background: var(--bg); }
+@media (max-width: 700px) {
+  body[data-mode="split"] main { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+  #prevPane { border-left: 0; border-top: 1px solid var(--line); }
+  .count, .mode-lbl { display: none; }
+}
+#src { display: block; width: 100%; height: 100%; border: 0; resize: none; outline: none; padding: 32px 28px 30vh; background: var(--bg);
+       color: var(--ink); font: 400 14px/1.7 var(--mono); tab-size: 2; }
+#src::placeholder { color: var(--faint); }
+
+/* rendered markdown */
+.doc { position: relative; max-width: 760px; margin: 0 auto; padding: 40px 32px 30vh; font: 300 17px/1.7 var(--sans); color: var(--ink);
+       overflow-wrap: break-word; outline: none; caret-color: var(--accent); }
+#prev.doc { padding-top: 32px; }
+.doc > :first-child { margin-top: 0; }
+.doc.empty::before { content: attr(data-placeholder); position: absolute; left: 32px; right: 32px; top: 40px; color: var(--faint); pointer-events: none; }
+.doc h1, .doc h2, .doc h3, .doc h4, .doc h5, .doc h6 { font-weight: 400; line-height: 1.25; margin: 1.4em 0 .5em; }
+.doc h1 { font-size: 2em; }
+.doc h2 { font-size: 1.5em; }
+.doc h3 { font-size: 1.25em; }
+.doc h4, .doc h5, .doc h6 { font-size: 1em; font-weight: 500; }
+.doc h6 { color: var(--muted); }
+.doc p, .doc ul, .doc ol, .doc blockquote, .doc pre, .doc table { margin: 0 0 1em; }
+.doc ul, .doc ol { padding-left: 1.6em; }
+.doc li > ul, .doc li > ol, .doc li > p { margin: 0; }
+.doc li:has(> input[type="checkbox"]) { list-style: none; }
+.doc li > input[type="checkbox"] { margin: 0 .5em 0 -1.5em; width: 1em; height: 1em; vertical-align: -.1em; accent-color: var(--accent); cursor: pointer; }
+.doc strong, .doc b { font-weight: 500; }
+.doc a { color: var(--accent-ink); }
+.doc code { font: 400 .86em var(--mono); background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: .05em .3em; }
+.doc pre { background: var(--soft); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; overflow: auto; font: 400 14px/1.6 var(--mono); white-space: pre; }
+.doc pre code { background: none; border: 0; padding: 0; font: inherit; }
+.doc blockquote { border-left: 3px solid var(--line-strong); padding: 0 0 0 16px; margin-left: 0; color: var(--muted); }
+.doc blockquote > :last-child { margin-bottom: 0; }
+.doc hr { border: 0; border-top: 1px solid var(--line-strong); margin: 2em 0; }
+.doc table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; }
+.doc th, .doc td { border: 1px solid var(--line); padding: 6px 12px; text-align: left; min-width: 3em; }
+.doc th { font-weight: 500; background: var(--soft); }
+.doc img { max-width: 100%; }
+.doc mark { background: #FFF1A8; }
+@media (max-width: 600px) {
+  .doc { padding: 24px 18px 30vh; font-size: 16px; }
+  .doc.empty::before { left: 18px; right: 18px; top: 24px; }
+  #src { padding: 24px 18px 30vh; }
+}
+
+/* drop overlay + toast */
+.drop { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; pointer-events: none;
+        background: rgba(255,255,255,.88); border: 2px dashed var(--accent); }
+.drop.on { display: flex; }
+.drop div { font-size: 20px; color: var(--accent-ink); font-weight: 400; }
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translate(-50%, 20px); z-index: 60; background: var(--ink); color: #fff;
+         padding: 10px 16px; border-radius: var(--radius); font-size: 14px; font-weight: 400; opacity: 0; pointer-events: none; transition: .18s; max-width: calc(100% - 32px); }
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+.toast.err { background: var(--accent-ink); }
+</style>
+</head>
+<body data-mode="single">
+
+<header class="bar">
+  <button class="ibtn" id="toggleTools" aria-pressed="true" title="Show/hide formatting tools" aria-label="Formatting tools">
+    <svg viewBox="0 0 24 24"><path d="M4 7V5h16v2M12 5v14M9 19h6"/></svg>
+  </button>
+  <label class="fname" title="File name used for downloads">
+    <input id="fname" spellcheck="false" autocomplete="off" aria-label="File name"><span>.md</span>
+  </label>
+  <div class="spacer"></div>
+  <span class="count" id="count"></span>
+  <button class="ibtn" id="modeBtn" title="Switch view (Ctrl/⌘+Shift+M)"></button>
+</header>
+
+<div class="tools" id="tools" role="toolbar" aria-label="Formatting">
+  <button class="ibtn" data-cmd="h1" title="Heading 1"><span class="lbl">H1</span></button>
+  <button class="ibtn" data-cmd="h2" title="Heading 2"><span class="lbl">H2</span></button>
+  <button class="ibtn" data-cmd="h3" title="Heading 3"><span class="lbl">H3</span></button>
+  <span class="sep"></span>
+  <button class="ibtn" data-cmd="bold" title="Bold (Ctrl/⌘+B)"><b>B</b></button>
+  <button class="ibtn" data-cmd="italic" title="Italic (Ctrl/⌘+I)"><i>I</i></button>
+  <button class="ibtn" data-cmd="strike" title="Strikethrough"><s>S</s></button>
+  <button class="ibtn" data-cmd="code" title="Inline code (Ctrl/⌘+E)"><svg viewBox="0 0 24 24"><path d="m8 8-4 4 4 4M16 8l4 4-4 4"/></svg></button>
+  <button class="ibtn" data-cmd="link" title="Link (Ctrl/⌘+K)"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg></button>
+  <span class="sep"></span>
+  <button class="ibtn" data-cmd="ul" title="Bullet list"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01" stroke-width="2.6"/></svg></button>
+  <button class="ibtn" data-cmd="ol" title="Numbered list"><svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M4 4.5h1.2V9M3.6 14.3c.4-.6 2.4-.8 2.2.6-.1.8-2.2 2-2.2 3.1h2.4"/></svg></button>
+  <button class="ibtn" data-cmd="task" title="Task list"><svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="6" height="6" rx="1"/><path d="m4.6 7.6 1.1 1.1 1.9-2"/><rect x="3" y="13.5" width="6" height="6" rx="1"/><path d="M13 7.5h8M13 16.5h8"/></svg></button>
+  <button class="ibtn" data-cmd="quote" title="Quote"><svg viewBox="0 0 24 24"><path d="M5 5v14M10 8h10M10 12h10M10 16h6"/></svg></button>
+  <button class="ibtn" data-cmd="codeblock" title="Code block"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m10 10-2 2 2 2M14 10l2 2-2 2"/></svg></button>
+  <button class="ibtn" data-cmd="table" title="Table"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9.5h18M3 14.5h18M9 4v16M15 4v16"/></svg></button>
+  <button class="ibtn" data-cmd="hr" title="Divider"><svg viewBox="0 0 24 24"><path d="M3 12h18"/><path d="M8 7h8M8 17h8" stroke="#BBB"/></svg></button>
+  <div class="spacer"></div>
+  <button class="ibtn" data-act="open" title="Open a .md, .txt or .html file (Ctrl/⌘+O)" aria-label="Open file"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
+  <button class="ibtn" data-act="copy" title="Copy Markdown" aria-label="Copy Markdown"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/></svg></button>
+  <button class="ibtn" data-act="download" title="Download .md (Ctrl/⌘+S)" aria-label="Download Markdown"><svg viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg></button>
+</div>
+
+<main>
+  <div class="pane" id="wysPane">
+    <div class="doc" id="wys" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Editor"
+         data-placeholder="Start writing, paste rich text or HTML, or drop a Markdown file anywhere. Type # for a heading, - for a list, **bold** …"></div>
+  </div>
+  <div class="pane" id="srcPane">
+    <textarea id="src" spellcheck="false" aria-label="Markdown source" placeholder="Write Markdown, paste rich text or HTML (it becomes Markdown), or drop a file anywhere."></textarea>
+  </div>
+  <div class="pane" id="prevPane"><div class="doc" id="prev" aria-label="Preview"></div></div>
+</main>
+
+<input type="file" id="file" accept=".md,.markdown,.mdown,.mkd,.txt,.html,.htm,text/markdown,text/plain,text/html" hidden>
+<div class="drop" id="drop"><div>Drop to open</div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const wys = $('#wys'), src = $('#src'), prev = $('#prev'), tools = $('#tools'), fname = $('#fname');
+  const LS = 'markdown-editor:';
+  const store = {
+    get: (k, d) => { try { const v = localStorage.getItem(LS + k); return v === null ? d : v; } catch { return d; } },
+    set: (k, v) => { try { localStorage.setItem(LS + k, v); } catch {} },
+  };
+
+  let md = store.get('md', '');
+  let mode = store.get('mode', 'single') === 'split' ? 'split' : 'single';
+  let wysDirty = false;
+  let ready = false; // the active pane holds the document only after the first setMode()
+
+  /* ---------- Markdown <-> HTML ---------- */
+  marked.setOptions({ gfm: true, breaks: false });
+  const renderMd = (m) => DOMPurify.sanitize(marked.parse(m || ''));
+  const renderInline = (m) => DOMPurify.sanitize(marked.parseInline(m || ''));
+
+  const td = new TurndownService({
+    headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-', emDelimiter: '*',
+    strongDelimiter: '**', hr: '---', linkStyle: 'inlined', fence: '```',
+  });
+  td.use(turndownPluginGfm.gfm);
+  td.remove(['script', 'style', 'meta', 'title', 'link', 'noscript', 'template', 'button', 'select', 'textarea']);
+  td.keep(['sub', 'sup', 'kbd', 'mark', 'u', 'ins']);
+  td.addRule('listItem', {
+    filter: 'li',
+    replacement(content, node, options) {
+      let prefix = options.bulletListMarker + ' ';
+      const parent = node.parentNode;
+      if (parent && parent.nodeName === 'OL') {
+        const start = parseInt(parent.getAttribute('start'), 10);
+        const index = Array.prototype.indexOf.call(parent.children, node);
+        prefix = ((isNaN(start) ? 1 : start) + index) + '. ';
+      }
+      content = content.replace(/^\n+/, '').replace(/\n+$/, '\n').replace(/\n/gm, '\n' + ' '.repeat(prefix.length));
+      return prefix + content + (node.nextSibling && !/\n$/.test(content) ? '\n' : '');
+    },
+  });
+  // Code blocks: read text with <br>/<div> as line breaks (contenteditable produces those).
+  const codeText = (node) => {
+    let out = '';
+    const walk = (n) => {
+      for (const c of n.childNodes) {
+        if (c.nodeType === 3) out += c.data;
+        else if (c.nodeName === 'BR') out += '\n';
+        else if (c.nodeType === 1) {
+          const block = /^(DIV|P)$/.test(c.nodeName);
+          if (block && out && !out.endsWith('\n')) out += '\n';
+          walk(c);
+          if (block && !out.endsWith('\n')) out += '\n';
+        }
+      }
+    };
+    walk(node);
+    return out;
+  };
+  td.addRule('codeBlock', {
+    filter: (node) => node.nodeName === 'PRE',
+    replacement(content, node) {
+      const code = node.querySelector('code');
+      const cls = (code && code.className) || node.className || '';
+      const lang = (cls.match(/(?:language|lang|highlight-source)-(\S+)/) || [])[1] || '';
+      const text = codeText(code || node).replace(/\u200B/g, '').replace(/\n$/, '');
+      const longest = Math.max(2, ...(text.match(/`+/g) || []).map((s) => s.length));
+      const fence = '`'.repeat(longest + 1);
+      return '\n\n' + fence + lang + '\n' + text + '\n' + fence + '\n\n';
+    },
+  });
+  td.addRule('strike', { filter: ['del', 's', 'strike'], replacement: (c) => (c.trim() ? '~~' + c + '~~' : c) });
+  // Don't escape underscores inside words (snake_case is never emphasis in GFM).
+  const baseEscape = td.escape.bind(td);
+  td.escape = (s) => baseEscape(s).replace(/(\w)\\_(?=\w)/g, '$1_');
+
+  const tidy = (m) => m.replace(/\u200B/g, '').replace(/\u00A0/g, ' ').replace(/^((?:> ?)+)\s*$/gm, (s, q) => q.replace(/ $/, '')).replace(/[ \t]+$/gm, (s) => (s.length >= 2 ? '  ' : '')).replace(/\n{3,}/g, '\n\n').trim();
+  const nodeToMd = (node) => tidy(td.turndown(node));
+
+  // Normalise HTML from Google Docs, Word, web pages etc. before conversion.
+  function cleanForeign(root) {
+    root.querySelectorAll('style, script, meta, link, title, xml, o\\:p').forEach((n) => n.remove());
+    const unwrap = (el) => { el.replaceWith(...el.childNodes); };
+    const wrap = (el, tag) => { const w = document.createElement(tag); w.append(...el.childNodes); el.append(w); };
+    // Google Docs wraps everything in <b style="font-weight:normal">
+    root.querySelectorAll('b, strong').forEach((b) => { const fw = b.style && b.style.fontWeight; if (fw === 'normal' || (+fw && +fw < 600)) unwrap(b); });
+    root.querySelectorAll('span[style], font').forEach((s) => {
+      if (s.closest('pre, code')) return;
+      const st = s.style; const fw = st.fontWeight;
+      if (/mono|courier|consolas|menlo/i.test(st.fontFamily || s.getAttribute('face') || '') && s.textContent.trim()) { wrap(s, 'code'); return; }
+      if (fw === 'bold' || +fw >= 600) wrap(s, 'strong');
+      if (st.fontStyle === 'italic') wrap(s, 'em');
+      if (/line-through/.test(st.textDecoration || st.textDecorationLine || '')) wrap(s, 'del');
+    });
+    // Word list paragraphs -> real lists
+    const isWordLi = (p) => p && p.nodeType === 1 && p.nodeName === 'P' && (/MsoListParagraph/.test(p.className) || /mso-list:\s*l\d/.test(p.getAttribute('style') || ''));
+    root.querySelectorAll('p').forEach((p) => {
+      if (!isWordLi(p) || !p.isConnected || p.closest('li')) return;
+      const items = [p]; let n = p.nextElementSibling;
+      while (isWordLi(n)) { items.push(n); n = n.nextElementSibling; }
+      const stack = []; let topList = null;
+      for (const it of items) {
+        const level = +(((it.getAttribute('style') || '').match(/level(\d+)/) || [])[1] || 1);
+        const marker = it.querySelector('[style*="mso-list:Ignore"], [style*="mso-list: Ignore"]');
+        const markerText = marker ? marker.textContent.trim() : '';
+        if (marker) marker.remove();
+        const ordered = /^[\dA-Za-z]{1,3}[.)]$/.test(markerText);
+        while (stack.length > level) stack.pop();
+        while (stack.length < level) {
+          const list = document.createElement(ordered ? 'ol' : 'ul');
+          if (!stack.length) { topList = list; it.before(list); }
+          else { const parentList = stack[stack.length - 1]; (parentList.lastElementChild || parentList.appendChild(document.createElement('li'))).appendChild(list); }
+          stack.push(list);
+        }
+        const li = document.createElement('li'); li.append(...it.childNodes);
+        stack[stack.length - 1].appendChild(li); it.remove();
+      }
+      return topList;
+    });
+    // Tables without a header row: promote the first row, flatten blocks in cells
+    root.querySelectorAll('table').forEach((t) => {
+      const first = t.rows[0]; if (!first) return;
+      if (![...first.cells].every((c) => c.nodeName === 'TH')) {
+        [...first.cells].forEach((c) => { const th = document.createElement('th'); th.append(...c.childNodes); c.replaceWith(th); });
+      }
+      t.querySelectorAll('td, th').forEach((c) => {
+        c.querySelectorAll('p, div, br').forEach((b) => { if (b.nodeName === 'BR') b.replaceWith(' '); else { b.after(' '); unwrap(b); } });
+      });
+    });
+    root.querySelectorAll('img').forEach((i) => { if (/^(file|blob|cid):/i.test(i.getAttribute('src') || '')) i.remove(); });
+    root.querySelectorAll('input:not([type="checkbox"])').forEach((n) => n.remove());
+  }
+  function htmlToMd(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    cleanForeign(doc.body);
+    return nodeToMd(doc.body);
+  }
+
+  /* ---------- state helpers ---------- */
+  const currentMd = () => {
+    if (!ready) return md;
+    if (mode === 'single' && wysDirty) { md = nodeToMd(wys); wysDirty = false; }
+    else if (mode === 'split') md = src.value;
+    return md;
+  };
+  let saveT = 0;
+  function changed() {
+    clearTimeout(saveT);
+    saveT = setTimeout(() => { store.set('md', currentMd()); updateMeta(); }, 250);
+  }
+  function updateMeta() {
+    const m = md.trim();
+    const words = m ? (m.replace(/[#>*_`~\-|[\]()!]+/g, ' ').match(/\S+/g) || []).length : 0;
+    $('#count').textContent = words ? `${words.toLocaleString()} word${words === 1 ? '' : 's'}` : '';
+    fname.placeholder = derivedName();
+    if (!CSS.supports('field-sizing', 'content')) fname.size = Math.max(3, (fname.value || fname.placeholder).length);
+  }
+  function derivedName() {
+    const h = (md.match(/^#{1,6}\s+(.+)$/m) || md.match(/^\s*(\S.*)$/m) || [])[1] || '';
+    const s = h.replace(/[*_`~[\]()#<>]/g, '').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+    return s || 'untitled';
+  }
+  const fileName = () => (fname.value.trim().replace(/\.(md|markdown)$/i, '') || derivedName()) + '.md';
+
+  let toastT = 0;
+  function toast(msg, err) {
+    const t = $('#toast'); t.textContent = msg; t.classList.toggle('err', !!err); t.classList.add('on');
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), err ? 4000 : 1800);
+  }
+
+  /* ---------- WYSIWYG pane ---------- */
+  function decorate(root, editable) {
+    root.querySelectorAll('input[type="checkbox"]').forEach((c) => {
+      if (editable) { c.removeAttribute('disabled'); c.setAttribute('contenteditable', 'false'); }
+      else c.disabled = true;
+    });
+    if (!editable) root.querySelectorAll('a[href]').forEach((a) => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
+  }
+  function ensureTrailing() {
+    const last = wys.lastElementChild;
+    if (!last || !/^(P|H[1-6])$/.test(last.nodeName) || (wys.lastChild && wys.lastChild.nodeType === 3 && wys.lastChild.data.trim())) {
+      if (!last || /^(PRE|TABLE|HR|UL|OL|BLOCKQUOTE)$/.test(last.nodeName) || !wys.children.length) {
+        const p = document.createElement('p'); p.appendChild(document.createElement('br')); wys.appendChild(p);
+      }
+    }
+  }
+  function updateEmpty() {
+    const empty = !wys.textContent.trim() && !wys.querySelector('img, hr, table, input, li, pre, blockquote, h1, h2, h3, h4, h5, h6');
+    wys.classList.toggle('empty', empty);
+  }
+  function loadWys(m) {
+    wys.innerHTML = renderMd(m);
+    decorate(wys, true);
+    ensureTrailing();
+    updateEmpty();
+    wysDirty = false;
+  }
+
+  /* ---------- split pane ---------- */
+  let prevT = 0;
+  function renderPreview() {
+    prev.innerHTML = renderMd(src.value);
+    decorate(prev, false);
+    prev.classList.toggle('empty', !src.value.trim());
+  }
+  src.addEventListener('input', () => { md = src.value; clearTimeout(prevT); prevT = setTimeout(renderPreview, 60); changed(); });
+  src.addEventListener('scroll', () => {
+    const pane = $('#prevPane'); const max = src.scrollHeight - src.clientHeight;
+    if (max > 0 && getComputedStyle(document.querySelector('main')).gridTemplateRows.split(' ').length < 2) pane.scrollTop = (src.scrollTop / max) * (pane.scrollHeight - pane.clientHeight);
+  });
+
+  /* ---------- mode ---------- */
+  const ICON_SPLIT = '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/></svg>';
+  const ICON_SINGLE = '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h10M7 17h6"/></svg>';
+  function setMode(m, focus = true) {
+    currentMd();
+    mode = m;
+    document.body.dataset.mode = m;
+    $('#modeBtn').innerHTML = m === 'single'
+      ? ICON_SPLIT + '<span class="mode-lbl">Split</span>'
+      : ICON_SINGLE + '<span class="mode-lbl">Editor</span>';
+    $('#modeBtn').setAttribute('aria-label', m === 'single' ? 'Switch to split view: Markdown and preview' : 'Switch to single-pane editor');
+    if (m === 'single') { loadWys(md); if (focus) focusEnd(wys); }
+    else { src.value = md; renderPreview(); if (focus) src.focus(); }
+    store.set('mode', m);
+    updateMeta(); updateActive();
+  }
+  $('#modeBtn').addEventListener('click', () => setMode(mode === 'single' ? 'split' : 'single'));
+
+  function focusEnd(el) {
+    el.focus({ preventScroll: true });
+    if (el === src) return;
+    const r = document.createRange();
+    const last = [...el.children].reverse().find((c) => c.textContent.trim()) || el.lastElementChild || el;
+    r.selectNodeContents(last); r.collapse(false);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  }
+
+  /* ---------- toolbar visibility ---------- */
+  function setTools(show) {
+    tools.hidden = !show;
+    $('#toggleTools').setAttribute('aria-pressed', String(show));
+    store.set('tools', show ? '1' : '0');
+  }
+  $('#toggleTools').addEventListener('click', () => setTools(tools.hidden));
+
+  /* ---------- WYSIWYG commands ---------- */
+  const exec = (cmd, val = null) => document.execCommand(cmd, false, val);
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const sel = () => getSelection();
+  const inWys = (n) => n && wys.contains(n) && n !== wys ? n : null;
+  const closestIn = (n, selector) => {
+    const el = n && (n.nodeType === 1 ? n : n.parentElement);
+    const hit = el && el.closest(selector);
+    return hit && wys.contains(hit) && hit !== wys ? hit : null;
+  };
+  function blockOf(n) {
+    let el = n && (n.nodeType === 1 ? n : n.parentElement);
+    while (el && el !== wys) {
+      if (/^(P|DIV|H[1-6]|LI|PRE|BLOCKQUOTE|TD|TH)$/.test(el.nodeName)) return el;
+      el = el.parentElement;
+    }
+    return null;
+  }
+  const textBeforeCaret = (block) => {
+    const s = sel(); if (!s.rangeCount) return '';
+    const r = document.createRange(); r.setStart(block, 0); r.setEnd(s.anchorNode, s.anchorOffset);
+    return r.toString();
+  };
+  function selectRange(startNode, startOff, endNode, endOff) {
+    const r = document.createRange(); r.setStart(startNode, startOff); r.setEnd(endNode, endOff);
+    const s = sel(); s.removeAllRanges(); s.addRange(r); return r;
+  }
+  function ensureBlock() {
+    const s = sel();
+    if (s.rangeCount && !blockOf(s.anchorNode) && wys.contains(s.anchorNode)) exec('formatBlock', 'p');
+  }
+  function toggleHeading(tag) {
+    ensureBlock();
+    const b = blockOf(sel().anchorNode);
+    exec('formatBlock', b && b.nodeName.toLowerCase() === tag ? 'p' : tag);
+  }
+  function unwrapEl(el) {
+    const s = sel(); const r = s.rangeCount ? s.getRangeAt(0).cloneRange() : null;
+    const parent = el.parentNode; const kids = [...el.childNodes];
+    // Loose inline content in a blockquote becomes a paragraph
+    if (el.nodeName === 'BLOCKQUOTE' && kids.some((k) => k.nodeType === 3 ? k.data.trim() : !/^(P|DIV|H[1-6]|UL|OL|PRE|TABLE|HR|BLOCKQUOTE)$/.test(k.nodeName))) {
+      const p = document.createElement('p'); p.append(...kids); el.replaceWith(p);
+    } else el.replaceWith(...kids);
+    if (r) { try { s.removeAllRanges(); s.addRange(r); } catch {} }
+    parent.normalize && parent.normalize();
+    wysInput();
+  }
+  const BLOCKS = 'p, div, h1, h2, h3, h4, h5, h6';
+  // Top-level-ish blocks touched by the selection (the caret's block if collapsed)
+  function selectedBlocks() {
+    ensureBlock();
+    const s = sel(); if (!s.rangeCount) return [];
+    const r = s.getRangeAt(0);
+    const first = blockOf(r.startContainer);
+    if (r.collapsed || !first) return first ? [first] : [];
+    const out = [...wys.querySelectorAll(BLOCKS + ', li')].filter((b) => r.intersectsNode(b) && !b.querySelector(BLOCKS + ', li'));
+    return out.length ? out : [first];
+  }
+  const caretAt = (node, off) => { try { selectRange(node, off, node, off); } catch {} };
+  const emptyP = () => { const p = document.createElement('p'); p.appendChild(document.createElement('br')); return p; };
+  function caretInto(el, atEnd) {
+    const r = document.createRange(); r.selectNodeContents(el); r.collapse(!atEnd);
+    if (!atEnd) { const box = el.firstChild && el.firstChild.nodeName === 'INPUT' ? el.firstChild : null; if (box) { r.setStartAfter(box); r.collapse(true); } }
+    const s = sel(); s.removeAllRanges(); s.addRange(r);
+  }
+  // Turn blocks into list items (tag 'ul'/'ol'); task: undefined | true | false
+  function blocksToList(blocks, tag, task, start) {
+    const list = document.createElement(tag);
+    if (start && start !== '1') list.setAttribute('start', start);
+    let firstLi = null;
+    const anchor = blocks[0];
+    for (const b of blocks) {
+      const li = document.createElement('li');
+      li.append(...b.childNodes);
+      if (!li.textContent && !li.querySelector('br, img')) li.appendChild(document.createElement('br'));
+      if (task !== undefined) li.insertBefore(makeBox(task), li.firstChild);
+      list.appendChild(li); firstLi = firstLi || li;
+      if (b !== anchor) b.remove();
+    }
+    const prevEl = anchor.previousElementSibling, nextEl = anchor.nextElementSibling;
+    if (prevEl && prevEl.nodeName === list.nodeName && !list.hasAttribute('start')) { prevEl.append(...list.childNodes); anchor.remove(); if (nextEl && nextEl.nodeName === prevEl.nodeName) { prevEl.append(...nextEl.childNodes); nextEl.remove(); } }
+    else anchor.replaceWith(list);
+    caretInto(firstLi, false);
+  }
+  // Take an item out of its list, splitting the list around it
+  function liToParagraph(li) {
+    const list = li.parentElement; const p = document.createElement('p');
+    const nested = [...li.children].filter((c) => /^(UL|OL)$/.test(c.nodeName));
+    nested.forEach((n) => n.remove());
+    li.querySelectorAll(':scope > input[type="checkbox"]').forEach((c) => c.remove());
+    p.append(...li.childNodes); if (!p.textContent && !p.querySelector('br, img')) p.appendChild(document.createElement('br'));
+    const after = [...list.children].slice([...list.children].indexOf(li) + 1);
+    li.remove();
+    const tail = document.createElement(list.nodeName); tail.append(...nested.flatMap((n) => [...n.children]), ...after);
+    if (list.parentElement && list.parentElement.nodeName === 'LI') {
+      // nested item: move up one level instead
+      const outer = list.parentElement; const nli = document.createElement('li'); nli.append(...p.childNodes);
+      if (tail.children.length) nli.appendChild(tail);
+      outer.after(nli); if (!list.children.length) list.remove(); caretInto(nli, false); return;
+    }
+    list.after(p); if (tail.children.length) p.after(tail);
+    if (!list.children.length) list.remove();
+    caretInto(p, false);
+  }
+  const keepCaret = (fn) => {
+    const s = sel(); const r = s.rangeCount ? [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset] : null;
+    fn();
+    if (r) { try { s.setBaseAndExtent(...r); } catch {} }
+  };
+  const subList = (li) => [...li.children].reverse().find((c) => /^(UL|OL)$/.test(c.nodeName));
+  function indentLi(li) {
+    const prevLi = li.previousElementSibling;
+    if (!prevLi || prevLi.nodeName !== 'LI') return;
+    keepCaret(() => {
+      let sub = subList(prevLi);
+      if (!sub) { sub = document.createElement(li.parentElement.nodeName); prevLi.appendChild(sub); }
+      sub.appendChild(li);
+    });
+  }
+  function outdentLi(li) {
+    const list = li.parentElement; const outerLi = list.parentElement;
+    if (!outerLi || outerLi.nodeName !== 'LI') { liToParagraph(li); return; }
+    keepCaret(() => {
+      const after = [...list.children].slice([...list.children].indexOf(li) + 1);
+      if (after.length) { let sub = subList(li); if (!sub) { sub = document.createElement(list.nodeName); li.appendChild(sub); } sub.append(...after); }
+      outerLi.after(li);
+      if (!list.children.length) list.remove();
+    });
+  }
+  function toggleList(tag, task) {
+    const s = sel(); const li = closestIn(s.anchorNode, 'li');
+    if (li) {
+      const list = li.parentElement; const hasBox = !!li.querySelector(':scope > input[type="checkbox"]');
+      if (list.nodeName.toLowerCase() === tag && (task === undefined ? !hasBox : hasBox)) { liToParagraph(li); }
+      else if (task !== undefined && list.nodeName.toLowerCase() === tag) { if (!hasBox) li.insertBefore(makeBox(false), li.firstChild); }
+      else {
+        if (list.nodeName.toLowerCase() !== tag) { const nl = document.createElement(tag); nl.append(...list.childNodes); list.replaceWith(nl); }
+        if (task === undefined && hasBox) li.querySelector(':scope > input[type="checkbox"]').remove();
+        if (task !== undefined && !hasBox) li.insertBefore(makeBox(false), li.firstChild);
+        caretInto(li, true);
+      }
+      wysInput(); return;
+    }
+    const blocks = selectedBlocks().filter((b) => !/^(LI|PRE|TD|TH)$/.test(b.nodeName));
+    if (blocks.length) blocksToList(blocks, tag, task);
+    wysInput();
+  }
+  function toggleQuote() {
+    const q = closestIn(sel().anchorNode, 'blockquote');
+    if (q) { unwrapEl(q); return; }
+    const blocks = selectedBlocks().map((b) => (b.nodeName === 'LI' ? b.closest('ul, ol') : b)).map((b) => { let x = b; while (x.parentElement && x.parentElement !== wys && /^(UL|OL|LI)$/.test(x.parentElement.nodeName)) x = x.parentElement; return x; });
+    const uniq = [...new Set(blocks)].filter((b) => b && b.parentElement);
+    if (!uniq.length) return;
+    const s = sel(); const r = s.rangeCount ? s.getRangeAt(0).cloneRange() : null;
+    const bq = document.createElement('blockquote');
+    uniq[0].before(bq);
+    uniq.forEach((b) => { if (b.nodeName === 'DIV') { const p = document.createElement('p'); p.append(...b.childNodes); b.replaceWith(p); bq.appendChild(p); } else bq.appendChild(b); });
+    if (r) { try { s.removeAllRanges(); s.addRange(r); } catch {} }
+    wysInput();
+  }
+  function inlineCode() {
+    const s = sel(); if (!s.rangeCount) return;
+    const c = closestIn(s.anchorNode, 'code');
+    if (c && !c.closest('pre')) { selectRange(c, 0, c, c.childNodes.length); exec('insertText', c.textContent); return; }
+    const t = s.toString();
+    if (t) exec('insertHTML', `<code>${esc(t)}</code>`);
+    else {
+      exec('insertHTML', '<code>code</code>');
+      const n = closestIn(sel().anchorNode, 'code') || [...wys.querySelectorAll('code')].find((x) => x.textContent === 'code');
+      if (n) selectRange(n.firstChild, 0, n.firstChild, 4);
+    }
+  }
+  function link() {
+    const s = sel(); if (!s.rangeCount) return;
+    const a = closestIn(s.anchorNode, 'a');
+    if (a) { selectRange(a, 0, a, a.childNodes.length); exec('unlink'); return; }
+    const saved = s.getRangeAt(0).cloneRange();
+    const url = prompt('Link URL', 'https://');
+    wys.focus(); s.removeAllRanges(); s.addRange(saved);
+    if (!url || url === 'https://') return;
+    if (saved.collapsed) exec('insertHTML', `<a href="${esc(url)}">${esc(url)}</a>`);
+    else exec('createLink', url);
+  }
+  function codeBlock(lang = '') {
+    ensureBlock();
+    const s = sel(); const b = blockOf(s.anchorNode);
+    const selected = s.toString();
+    const pre = document.createElement('pre'); const code = document.createElement('code');
+    if (lang) code.className = 'language-' + lang;
+    code.textContent = (selected || '') + '\n';
+    pre.appendChild(code);
+    if (b && b.parentNode && !b.textContent.trim() && !selected) {
+      b.replaceWith(pre);
+    } else {
+      const r = s.getRangeAt(0); if (selected) r.deleteContents();
+      const host = b && b !== wys ? (b.nodeName === 'LI' ? b.closest('ul,ol') : b) : null;
+      if (host && host.parentNode) host.after(pre); else wys.appendChild(pre);
+    }
+    const p = pre.nextElementSibling;
+    if (!p) { const np = document.createElement('p'); np.appendChild(document.createElement('br')); pre.after(np); }
+    selectRange(code.firstChild, 0, code.firstChild, selected ? selected.length : 0);
+    wysInput();
+  }
+  function insertHr(b, replace) {
+    let top = b; while (top && top.parentElement && top.parentElement !== wys) top = top.parentElement;
+    const hr = document.createElement('hr');
+    if (!top) wys.appendChild(hr);
+    else if (replace && top === b) b.replaceWith(hr);
+    else if (!top.textContent.trim() && /^(P|DIV)$/.test(top.nodeName)) top.replaceWith(hr);
+    else top.after(hr);
+    let next = hr.nextElementSibling;
+    if (!next || !/^(P|DIV|H[1-6])$/.test(next.nodeName)) { next = emptyP(); hr.after(next); }
+    caretInto(next, false); wysInput();
+  }
+  function insertTable() {
+    exec('insertHTML', '<table><thead><tr><th>Column</th><th>Column</th></tr></thead><tbody><tr><td><br></td><td><br></td></tr></tbody></table><p><br></p>');
+  }
+  function makeBox(checked) {
+    const c = document.createElement('input'); c.type = 'checkbox'; c.setAttribute('contenteditable', 'false');
+    if (checked) c.setAttribute('checked', ''); return c;
+  }
+  const WYS_CMDS = {
+    h1: () => toggleHeading('h1'), h2: () => toggleHeading('h2'), h3: () => toggleHeading('h3'),
+    bold: () => exec('bold'), italic: () => exec('italic'), strike: () => exec('strikeThrough'),
+    code: inlineCode, link, ul: () => toggleList('ul'), ol: () => toggleList('ol'),
+    task: () => toggleList('ul', false), quote: toggleQuote, codeblock: () => codeBlock(), table: insertTable, hr: () => { ensureBlock(); const b = blockOf(sel().anchorNode); insertHr(b && (closestIn(b, 'ul, ol, blockquote, table, pre') || b), false); },
+  };
+
+  /* ---------- Markdown (textarea) commands ---------- */
+  function replaceSrc(start, end, text, selStart, selEnd) {
+    src.focus();
+    src.setSelectionRange(start, end);
+    if (!document.execCommand('insertText', false, text)) src.setRangeText(text, start, end, 'end');
+    src.setSelectionRange(selStart ?? start + text.length, selEnd ?? selStart ?? start + text.length);
+    src.dispatchEvent(new Event('input'));
+  }
+  function wrapSrc(before, after = before, placeholder = 'text') {
+    const { selectionStart: s, selectionEnd: e, value: v } = src;
+    const t = v.slice(s, e);
+    if (v.slice(s - before.length, s) === before && v.slice(e, e + after.length) === after) {
+      replaceSrc(s - before.length, e + after.length, t, s - before.length, e - before.length); return;
+    }
+    if (t.startsWith(before) && t.endsWith(after) && t.length >= before.length + after.length) {
+      const inner = t.slice(before.length, t.length - after.length); replaceSrc(s, e, inner, s, s + inner.length); return;
+    }
+    const inner = t || placeholder;
+    replaceSrc(s, e, before + inner + after, s + before.length, s + before.length + inner.length);
+  }
+  const LINE_PREFIX = /^(\s*)(#{1,6} |> |[-*+] \[[ xX]\] |[-*+] |\d+[.)] )?/;
+  function prefixLines(kind) {
+    const v = src.value; const hadSel = src.selectionStart !== src.selectionEnd;
+    const ls = v.lastIndexOf('\n', src.selectionStart - 1) + 1;
+    let le = v.indexOf('\n', Math.max(src.selectionEnd - (src.selectionEnd > src.selectionStart && v[src.selectionEnd - 1] === '\n' ? 1 : 0), src.selectionStart));
+    if (le < 0) le = v.length;
+    const lines = v.slice(ls, le).split('\n');
+    const want = (i) => ({ h1: '# ', h2: '## ', h3: '### ', quote: '> ', ul: '- ', task: '- [ ] ', ol: `${i + 1}. ` })[kind];
+    const has = (l) => { const m = l.match(LINE_PREFIX)[2] || ''; return kind === 'ol' ? /^\d+[.)] $/.test(m) : kind === 'task' ? /\[[ xX]\] $/.test(m) : kind === 'ul' ? /^[-*+] $/.test(m) : m === want(0); };
+    const allHave = lines.filter((l) => l.trim()).every(has);
+    let n = 0;
+    const out = lines.map((l) => {
+      if (!l.trim() && lines.length > 1) return l;
+      const [, ind, pre = ''] = l.match(LINE_PREFIX);
+      const rest = l.slice(ind.length + pre.length);
+      // quotes stack on top of other prefixes, everything else replaces
+      if (kind === 'quote') return allHave ? ind + l.slice(ind.length).replace(/^> ?/, '') : ind + '> ' + l.slice(ind.length);
+      return allHave ? ind + rest : ind + want(n++) + rest;
+    }).join('\n');
+    replaceSrc(ls, le, out, ls, ls + out.length);
+    if (!hadSel) src.setSelectionRange(ls + out.length, ls + out.length);
+    else if (lines.length === 1) { const [, ind, pre = ''] = out.match(LINE_PREFIX); src.setSelectionRange(ls + ind.length + pre.length, ls + out.length); }
+  }
+  function blockSrc(text) {
+    const { selectionStart: s, selectionEnd: e, value: v } = src;
+    const pre = s > 0 && v[s - 1] !== '\n' ? '\n\n' : (s > 1 && v[s - 2] !== '\n' ? '\n' : '');
+    replaceSrc(s, e, pre + text + '\n', s + pre.length + text.length + 1);
+  }
+  const SRC_CMDS = {
+    h1: () => prefixLines('h1'), h2: () => prefixLines('h2'), h3: () => prefixLines('h3'),
+    bold: () => wrapSrc('**'), italic: () => wrapSrc('*'), strike: () => wrapSrc('~~'), code: () => wrapSrc('`', '`', 'code'),
+    link: () => {
+      const { selectionStart: s, selectionEnd: e, value: v } = src; const t = v.slice(s, e);
+      if (/^https?:\/\/\S+$/.test(t)) replaceSrc(s, e, `[](${t})`, s + 1);
+      else { const txt = t || 'link'; replaceSrc(s, e, `[${txt}](https://)`, s + txt.length + 3, s + txt.length + 11); }
+    },
+    ul: () => prefixLines('ul'), ol: () => prefixLines('ol'), task: () => prefixLines('task'), quote: () => prefixLines('quote'),
+    codeblock: () => {
+      const { selectionStart: s, selectionEnd: e, value: v } = src; const t = v.slice(s, e);
+      const pre = s > 0 && v[s - 1] !== '\n' ? '\n' : '';
+      replaceSrc(s, e, pre + '```\n' + t + (t.endsWith('\n') || !t ? '' : '\n') + '```\n', s + pre.length + 3);
+    },
+    table: () => blockSrc('| Column | Column |\n| --- | --- |\n|  |  |'),
+    hr: () => blockSrc('---'),
+  };
+
+  tools.addEventListener('mousedown', (e) => { if (e.target.closest('[data-cmd]')) e.preventDefault(); });
+  tools.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cmd]');
+    if (b) runCmd(b.dataset.cmd);
+    const a = e.target.closest('[data-act]');
+    if (a) ({ open: () => $('#file').click(), copy: copyMd, download })[a.dataset.act]();
+  });
+  function runCmd(cmd) {
+    if (mode === 'single') {
+      if (!wys.contains(sel().anchorNode)) focusEnd(wys);
+      WYS_CMDS[cmd]();
+      wysInput(); updateActive();
+    } else SRC_CMDS[cmd]();
+  }
+
+  // Active state of toolbar buttons in the WYSIWYG editor
+  function updateActive() {
+    const btns = tools.querySelectorAll('[data-cmd]');
+    if (mode !== 'single' || !wys.contains(sel().anchorNode)) { btns.forEach((b) => b.setAttribute('aria-pressed', 'false')); return; }
+    const n = sel().anchorNode; const b = blockOf(n);
+    const st = {
+      h1: b && b.nodeName === 'H1', h2: b && b.nodeName === 'H2', h3: b && b.nodeName === 'H3',
+      bold: document.queryCommandState('bold'), italic: document.queryCommandState('italic'), strike: document.queryCommandState('strikeThrough'),
+      code: !!closestIn(n, 'code') && !closestIn(n, 'pre'), link: !!closestIn(n, 'a'),
+      ul: !!closestIn(n, 'ul') && !(closestIn(n, 'li') || {}).querySelector?.(':scope > input[type="checkbox"]'),
+      ol: !!closestIn(n, 'ol'), task: !!(closestIn(n, 'li') || {}).querySelector?.(':scope > input[type="checkbox"]'),
+      quote: !!closestIn(n, 'blockquote'), codeblock: !!closestIn(n, 'pre'),
+    };
+    btns.forEach((x) => x.setAttribute('aria-pressed', String(!!st[x.dataset.cmd])));
+  }
+  document.addEventListener('selectionchange', () => { if (mode === 'single') updateActive(); });
+
+  /* ---------- WYSIWYG typing: markdown shortcuts ---------- */
+  function wysInput() {
+    wysDirty = true;
+    updateEmpty();
+    changed();
+  }
+  let composing = false;
+  wys.addEventListener('compositionstart', () => { composing = true; });
+  wys.addEventListener('compositionend', () => { composing = false; });
+
+  wys.addEventListener('input', (e) => {
+    if (!composing && e.inputType === 'insertText' && e.data) {
+      if (/^[ \u00A0]$/.test(e.data)) blockRule();
+      else if (/[*_`~]/.test(e.data)) inlineRule();
+    }
+    if ([...wys.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) ensureBlock();
+    wysInput();
+  });
+
+  function blockRule() {
+    const s = sel(); if (!s.isCollapsed) return;
+    const b = blockOf(s.anchorNode); if (!b || /^(PRE|TD|TH)$/.test(b.nodeName) || closestIn(b, 'pre')) return;
+    const before = textBeforeCaret(b).replace(/\u00A0/g, ' ');
+    let m;
+    const clear = () => { selectRange(b, 0, s.anchorNode, s.anchorOffset); exec('delete'); };
+    if (b.nodeName === 'LI') {
+      if ((m = before.match(/^\[([ xX]?)\] $/)) && !b.querySelector(':scope > input[type="checkbox"]')) {
+        clear(); const li = closestIn(sel().anchorNode, 'li') || b; li.insertBefore(makeBox(/x/i.test(m[1])), li.firstChild);
+      }
+      return;
+    }
+    const block = () => blockOf(sel().anchorNode) || b;
+    if ((m = before.match(/^(#{1,6}) $/))) { clear(); exec('formatBlock', 'h' + m[1].length); }
+    else if (!/^(P|DIV)$/.test(b.nodeName)) return;
+    else if ((m = before.match(/^[-*+] \[([ xX]?)\] $/))) { clear(); blocksToList([block()], 'ul', /x/i.test(m[1])); }
+    else if (/^[-*+] $/.test(before)) { clear(); blocksToList([block()], 'ul'); }
+    else if ((m = before.match(/^(\d+)[.)] $/))) { clear(); blocksToList([block()], 'ol', undefined, m[1]); }
+    else if (/^> $/.test(before)) { clear(); toggleQuote(); }
+  }
+
+  const INLINE = [
+    [/\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/, 'strong'],
+    [/__([^_\s](?:[^_]*[^_\s])?)__$/, 'strong'],
+    [/~~([^~\s](?:[^~]*[^~\s])?)~~$/, 'del'],
+    [/(?:^|[^*])(\*([^*\s](?:[^*]*[^*\s])?)\*)$/, 'em', 2],
+    [/(?:^|[^_\w])(_([^_\s](?:[^_]*[^_\s])?)_)$/, 'em', 2],
+    [/`([^`]+)`$/, 'code'],
+  ];
+  function inlineRule() {
+    const s = sel(); if (!s.isCollapsed) return;
+    const node = s.anchorNode; if (!node || node.nodeType !== 3 || closestIn(node, 'pre, code')) return;
+    const off = s.anchorOffset; const text = node.data.slice(0, off);
+    for (const [re, tag, grp] of INLINE) {
+      const m = text.match(re); if (!m) continue;
+      const whole = grp ? m[1] : m[0]; const inner = grp ? m[grp] : m[1];
+      const start = off - whole.length;
+      selectRange(node, start, node, off);
+      exec('insertHTML', `<${tag}>${esc(inner)}</${tag}>\u200B`);
+      wys.querySelectorAll('strong[style], em[style], code[style], del[style]').forEach((x) => x.removeAttribute('style'));
+      return;
+    }
+  }
+
+  function insertNewlineInCode(code) {
+    const s = sel(); const r = s.getRangeAt(0);
+    if (!r.collapsed) r.deleteContents();
+    let node = r.startContainer, off = r.startOffset;
+    if (node.nodeType !== 3) {
+      const t = document.createTextNode(''); const ref = node.childNodes[off] || null;
+      (node === code || code.contains(node) ? node : code).insertBefore(t, ref); node = t; off = 0;
+    }
+    node.insertData(off, '\n');
+    // A trailing newline isn't rendered, so keep one after the caret or the new line can't hold it
+    const after = document.createRange(); after.setStart(node, off + 1); after.setEnd(code, code.childNodes.length);
+    if (!after.toString()) node.appendData('\n');
+    caretAt(node, off + 1);
+  }
+
+  wys.addEventListener('keydown', (e) => {
+    const mod = (e.metaKey || e.ctrlKey) && !e.altKey;
+    const s = sel();
+    if (mod && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); link(); wysInput(); return; }
+    if (mod && !e.shiftKey && e.key.toLowerCase() === 'e') { e.preventDefault(); inlineCode(); wysInput(); return; }
+    if (mod && e.shiftKey && e.key.toLowerCase() === 'x') { e.preventDefault(); exec('strikeThrough'); wysInput(); return; }
+    if (mod && !e.shiftKey && e.key.toLowerCase() === 'u') { e.preventDefault(); return; } // no underline in Markdown
+    const pre = closestIn(s.anchorNode, 'pre');
+    if (e.key === 'Enter' && !e.isComposing) {
+      if (pre) {
+        e.preventDefault();
+        const code = pre.querySelector('code') || pre;
+        const r = s.getRangeAt(0);
+        const after = document.createRange(); after.setStart(r.endContainer, r.endOffset); after.setEnd(code, code.childNodes.length);
+        const before = document.createRange(); before.setStart(code, 0); before.setEnd(r.startContainer, r.startOffset);
+        const tail = after.toString(), head = before.toString();
+        // Enter on an empty last line (or Ctrl/⌘+Enter) leaves the code block
+        if (mod || (/^\n?$/.test(tail) && /\n$/.test(head))) {
+          if (!mod) { selectRange(r.startContainer, r.startOffset, r.startContainer, r.startOffset); exec('delete'); }
+          let next = pre.nextElementSibling;
+          if (!next || next.nodeName !== 'P' || next.textContent.trim()) { next = document.createElement('p'); next.appendChild(document.createElement('br')); pre.after(next); }
+          selectRange(next, 0, next, 0);
+        } else {
+          insertNewlineInCode(code);
+        }
+        wysInput(); return;
+      }
+      const b = blockOf(s.anchorNode);
+      // Enter on an empty last paragraph of a quote leaves the quote
+      const q = b && closestIn(b, 'blockquote');
+      if (q && s.isCollapsed && b !== q && /^(P|DIV)$/.test(b.nodeName) && !b.textContent.trim() && b === q.lastElementChild && !b.querySelector('img')) {
+        e.preventDefault(); const p = emptyP(); q.after(p); b.remove(); if (!q.textContent.trim() && !q.children.length) q.remove(); caretAt(p, 0); wysInput(); return;
+      }
+      if (b && b.nodeName === 'LI' && s.isCollapsed && !b.textContent.trim() && !b.querySelector('img, ul, ol')) {
+        e.preventDefault(); liToParagraph(b); wysInput(); return;
+      }
+      if (b && b.nodeName === 'LI' && s.isCollapsed && b.querySelector(':scope > input[type="checkbox"]')) {
+        // new task item keeps its checkbox
+        setTimeout(() => { const li = closestIn(sel().anchorNode, 'li'); if (li && li !== b && !li.querySelector(':scope > input[type="checkbox"]')) { li.insertBefore(makeBox(false), li.firstChild); caretInto(li, false); wysInput(); } }, 0);
+      }
+      if (b && s.isCollapsed && /^(P|DIV)$/.test(b.nodeName) && !closestIn(b, 'li')) {
+        const t = b.textContent.replace(/\u00A0/g, ' ').trim();
+        let m;
+        if ((m = t.match(/^```\s*([\w+#.-]*)$/)) && textBeforeCaret(b).trim() === t) { e.preventDefault(); selectRange(b, 0, b, b.childNodes.length); exec('delete'); codeBlock(m[1]); return; }
+        if (/^(-{3,}|\*{3,}|_{3,})$/.test(t)) { e.preventDefault(); insertHr(b, true); return; }
+      }
+    }
+    if (e.key === 'Tab' && !mod) {
+      if (pre) { e.preventDefault(); if (!e.shiftKey) exec('insertText', '  '); return; }
+      const li = closestIn(s.anchorNode, 'li');
+      if (li) { e.preventDefault(); (e.shiftKey ? outdentLi : indentLi)(li); wysInput(); return; }
+    }
+    if (e.key === 'Backspace' && s.isCollapsed && !mod) {
+      const b = blockOf(s.anchorNode);
+      if (b && textBeforeCaret(b) === '' ) {
+        if (/^H[1-6]$/.test(b.nodeName)) { e.preventDefault(); exec('formatBlock', 'p'); wysInput(); return; }
+        const q = closestIn(b, 'blockquote');
+        if (q && (b === q || b === q.firstElementChild || q.firstChild === s.anchorNode)) { e.preventDefault(); unwrapEl(q); return; }
+        if (pre && !pre.textContent.replace(/\n/g, '')) {
+          e.preventDefault(); const p = document.createElement('p'); p.appendChild(document.createElement('br')); pre.replaceWith(p); selectRange(p, 0, p, 0); wysInput(); return;
+        }
+      }
+    }
+  });
+
+  wys.addEventListener('change', (e) => {
+    if (e.target.type === 'checkbox') { e.target.toggleAttribute('checked', e.target.checked); wysInput(); }
+  });
+  wys.addEventListener('click', (e) => {
+    const a = e.target.closest('a[href]');
+    if (a && (e.metaKey || e.ctrlKey)) { e.preventDefault(); window.open(a.href, '_blank', 'noopener'); }
+  });
+  wys.addEventListener('blur', () => { if (wysDirty) { currentMd(); store.set('md', md); } });
+
+  /* ---------- paste ---------- */
+  let plainPaste = false;
+  document.addEventListener('keydown', (e) => { plainPaste = (e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'v'; }, true);
+  const looksLikeMarkdown = (t) => /(^|\n)\s{0,3}(#{1,6} |[-*+] |\d+[.)] |> |```|\|.*\|)|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\)|`[^`]+`/.test(t);
+  // HTML that is just a code editor's syntax highlighting of plain text: use the text.
+  const isEditorHtml = (html) => /<meta[^>]+charset[^>]*>\s*<div style="[^"]*(?:font-family|white-space: pre)/i.test(html) || /vscode|monaco/i.test(html.slice(0, 400));
+
+  wys.addEventListener('paste', (e) => {
+    const cd = e.clipboardData; if (!cd) return;
+    if (cd.files && cd.files.length && !cd.getData('text/plain')) { e.preventDefault(); openFile(cd.files[0]); return; }
+    const html = cd.getData('text/html'), text = cd.getData('text/plain');
+    if (closestIn(sel().anchorNode, 'pre, code')) { e.preventDefault(); exec('insertText', text); return; }
+    e.preventDefault();
+    if (plainPaste) { exec('insertText', text); plainPaste = false; return; }
+    let out;
+    if (html && !isEditorHtml(html)) out = renderMd(htmlToMd(html));
+    else if (!text) return;
+    else if (!/\n/.test(text.trim())) { out = looksLikeMarkdown(text) ? renderInline(text.trim()) : null; if (!out) { exec('insertText', text); return; } }
+    else out = renderMd(text);
+    // Pasting inline content: drop the wrapping <p> so it joins the current line
+    const tmp = document.createElement('div'); tmp.innerHTML = out;
+    if (tmp.children.length === 1 && tmp.firstElementChild.nodeName === 'P') out = tmp.firstElementChild.innerHTML;
+    exec('insertHTML', out);
+    decorate(wys, true);
+    wysInput();
+  });
+
+  src.addEventListener('paste', (e) => {
+    const cd = e.clipboardData; if (!cd) return;
+    if (cd.files && cd.files.length && !cd.getData('text/plain')) { e.preventDefault(); openFile(cd.files[0]); return; }
+    const html = cd.getData('text/html');
+    if (!html || plainPaste || isEditorHtml(html)) { plainPaste = false; return; }
+    const m = htmlToMd(html); if (!m) return;
+    e.preventDefault();
+    const { selectionStart: s, selectionEnd: en } = src;
+    replaceSrc(s, en, m);
+  });
+
+  src.addEventListener('keydown', (e) => {
+    const mod = (e.metaKey || e.ctrlKey) && !e.altKey;
+    const k = e.key.toLowerCase();
+    if (mod && !e.shiftKey && ({ b: 'bold', i: 'italic', k: 'link', e: 'code' })[k]) { e.preventDefault(); SRC_CMDS[({ b: 'bold', i: 'italic', k: 'link', e: 'code' })[k]](); return; }
+    if (mod && e.shiftKey && k === 'x') { e.preventDefault(); SRC_CMDS.strike(); return; }
+    if (e.key === 'Tab' && !mod) {
+      e.preventDefault();
+      const { selectionStart: s, selectionEnd: en, value: v } = src;
+      const ls = v.lastIndexOf('\n', s - 1) + 1;
+      if (e.shiftKey || en > s) {
+        const le = v.indexOf('\n', en - (en > s && v[en - 1] === '\n' ? 1 : 0)); const end = le < 0 ? v.length : le;
+        const out = v.slice(ls, end).split('\n').map((l) => (e.shiftKey ? l.replace(/^ {1,2}|^\t/, '') : '  ' + l)).join('\n');
+        replaceSrc(ls, end, out, ls, ls + out.length);
+      } else replaceSrc(s, s, '  ');
+      return;
+    }
+    // Continue lists on Enter
+    if (e.key === 'Enter' && !mod && !e.shiftKey && !e.isComposing && src.selectionStart === src.selectionEnd) {
+      const { selectionStart: s, value: v } = src;
+      const ls = v.lastIndexOf('\n', s - 1) + 1; const line = v.slice(ls, s);
+      const m = line.match(/^(\s*)([-*+] \[[ xX]\] |[-*+] |(\d+)([.)]) |> )/);
+      if (!m) return;
+      e.preventDefault();
+      if (line.trim() === m[2].trim()) { replaceSrc(ls, s, ''); return; } // empty item ends the list
+      let next = m[2];
+      if (m[3]) next = `${+m[3] + 1}${m[4]} `; else if (/\[[ xX]\]/.test(next)) next = next.replace(/\[[ xX]\]/, '[ ]');
+      replaceSrc(s, s, '\n' + m[1] + next);
+    }
+  });
+
+  /* ---------- files ---------- */
+  function setDoc(m, name) {
+    md = m; wysDirty = false;
+    if (name !== undefined) { fname.value = name; store.set('name', name); }
+    if (mode === 'single') { loadWys(md); focusEnd(wys); } else { src.value = md; renderPreview(); src.focus(); src.setSelectionRange(0, 0); src.scrollTop = 0; }
+    store.set('md', md); updateMeta();
+  }
+  async function openFile(f) {
+    if (!f) return;
+    const isHtml = /\.html?$/i.test(f.name) || f.type === 'text/html';
+    const ok = isHtml || /\.(md|markdown|mdown|mkd|mdx|txt|text)$/i.test(f.name) || /^text\//.test(f.type) || !f.type;
+    if (!ok) { toast(`Can't open ${f.name}: only Markdown, text and HTML files.`, true); return; }
+    try {
+      const text = await f.text();
+      setDoc(isHtml ? htmlToMd(text) : text.replace(/\r\n?/g, '\n'), f.name.replace(/\.[^.]+$/, ''));
+      toast(`Opened ${f.name}`);
+    } catch (err) { toast(`Couldn't read ${f.name}.`, true); }
+  }
+  $('#file').addEventListener('change', (e) => { openFile(e.target.files[0]); e.target.value = ''; });
+
+  function download() {
+    const m = currentMd();
+    const name = fileName();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([m.endsWith('\n') || !m ? m : m + '\n'], { type: 'text/markdown;charset=utf-8' }));
+    a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    toast(`Downloaded ${name}`);
+  }
+  async function copyMd() {
+    const m = currentMd();
+    try { await navigator.clipboard.writeText(m); toast('Markdown copied'); }
+    catch { src.value = m; toast('Copy failed: your browser blocked clipboard access.', true); }
+  }
+
+  fname.addEventListener('input', () => { store.set('name', fname.value); updateMeta(); });
+  fname.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); (mode === 'single' ? wys : src).focus(); } });
+
+  // drag & drop anywhere
+  let depth = 0;
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  window.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; $('#drop').classList.add('on'); });
+  window.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+  window.addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; if (--depth <= 0) { depth = 0; $('#drop').classList.remove('on'); } });
+  window.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); depth = 0; $('#drop').classList.remove('on');
+    openFile(e.dataTransfer.files[0]);
+  });
+
+  // global shortcuts
+  document.addEventListener('keydown', (e) => {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 's' && !e.shiftKey) { e.preventDefault(); download(); }
+    else if (k === 'o' && !e.shiftKey) { e.preventDefault(); $('#file').click(); }
+    else if (k === 'm' && e.shiftKey) { e.preventDefault(); setMode(mode === 'single' ? 'split' : 'single'); }
+  });
+  window.addEventListener('beforeunload', () => { if (wysDirty || mode === 'split') store.set('md', currentMd()); });
+
+  /* ---------- init ---------- */
+  try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch {}
+  fname.value = store.get('name', '');
+  setTools(store.get('tools', '1') === '1');
+  setMode(mode);
+  ready = true;
+})();
+</script>
+</body>
+</html>
