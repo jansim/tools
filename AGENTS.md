@@ -43,8 +43,8 @@ You almost never need to read or touch `index.html`. Do this:
   "name": "JSON Formatter",
   "emoji": "🧹",
   "description": "One sentence, what it does. Shown on cards and in search.",
-  "tags": ["data", "json", "format"],
-  "keywords": ["pretty", "minify", "validate"],
+  "tags": ["data", "json"],
+  "keywords": ["pretty", "format", "minify", "validate"],
   "screenshot": "json-formatter/screenshot.png",
   "added": "2026-10-29"
 }
@@ -56,7 +56,7 @@ You almost never need to read or touch `index.html`. Do this:
 | `name` | yes | Title-case display name. |
 | `emoji` | yes | Exactly one emoji that identifies the tool in place of a logo, e.g. `"✂️"`. The chrome shows it as an icon (rounded grey square) next to the name in the sidebar, landing grid, search and breadcrumb, and large as the card placeholder when there's no screenshot. Pick one not used by another tool; the checker rejects anything but a single emoji. |
 | `description` | yes | One or two sentences, no trailing marketing. |
-| `tags` | yes | Lowercase, no `#`. Reuse existing tags where they fit (`images`, `png`, `data`, `csv`, `convert`, …); they power the tag cloud and `#tag` search. 2–5 tags. |
+| `tags` | yes | Lowercase, no `#`, short. They power the tag cloud and `#tag` search, so only use tags someone would actually filter by: a domain or a distinctive file format (`img`, `pdf`, `json`, `csv`, `excel`, `svg`, `data`, `text`, `qr`, `color`, `convert`, …). Reuse existing tags. No fluff: no formats nearly every tool in a domain handles (`png`), no feature names (`crop`, `merge`), no tag that just restates the name; those go in `keywords`. Less is more: 1–5 tags. |
 | `keywords` | no | Extra search-only terms (synonyms, file extensions). Not displayed. |
 | `url` | no | **Omit for tools in this repo** (defaults to `./<slug>/`). Set to an absolute `https://` URL for a tool hosted elsewhere; then no folder is needed. |
 | `screenshot` | no | Repo-relative path or absolute URL. Without it a neutral placeholder is shown. |
