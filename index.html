@@ -6,6 +6,9 @@
 <title>tools — simson.io</title>
 <meta name="description" content="Small tools to do specific tasks.">
 <link rel="icon" id="favicon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M20 4L12 28' stroke='%23DC3522' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#FFFFFF">
 <link rel="search" type="application/opensearchdescription+xml" title="simson.io tools" href="opensearch.xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -111,8 +114,9 @@ body.is-tool .crumb-site {
 @media (prefers-reduced-motion: reduce) { .crumb-site, body.is-tool .crumb-site { transition: none; } }
 .crumb-ico { --ico: 30px; margin: 0 8px 0 6px; }
 .crumb-tool { font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.search-wrap { position: relative; flex: 0 1 440px; min-width: 0; display: flex; }
 .search-btn {
-  flex: 0 1 440px; min-width: 0; height: 42px; padding: 0 10px 0 12px;
+  flex: 1; min-width: 0; height: 42px; padding: 0 10px 0 12px;
   display: flex; align-items: center; gap: 10px;
   border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--soft);
   color: var(--faint); cursor: text; text-align: left;
@@ -120,6 +124,17 @@ body.is-tool .crumb-site {
 .search-btn:hover { border-color: #BDBDBD; }
 .search-btn span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .search-btn kbd { background: var(--bg); padding: 3px 6px; }
+/* A newer version that needs a reload (sw.js): the search field takes a light accent tint and
+   offers it on its right end. Most updates apply on their own; see setupOffline. */
+.update-chip {
+  position: absolute; right: 5px; top: 5px; bottom: 5px; display: none; align-items: center; gap: 6px;
+  padding: 0 10px; border: 0; border-radius: 4px; background: var(--bg); color: var(--accent-ink);
+  font: inherit; font-size: 13px; font-weight: 400; white-space: nowrap; cursor: pointer;
+}
+.update-chip:hover { background: var(--accent); color: #FFFFFF; }
+.search-wrap.has-update .update-chip { display: flex; }
+.search-wrap.has-update .search-btn { background: var(--accent-bg); border-color: var(--accent-line); padding-right: 190px; }
+.search-wrap.has-update .search-btn kbd { display: none; }
 .nav-right { flex: 1 1 0; min-width: max-content; display: flex; justify-content: flex-end; align-items: center; gap: 2px; }
 .icon-btn {
   height: 44px; padding: 0 8px; display: flex; align-items: center; gap: 4px;
@@ -275,7 +290,7 @@ body:not(.is-tool) .rail { position: sticky; top: 0; align-self: flex-start; hei
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-body.is-tool .search-btn { flex-basis: 320px; }
+body.is-tool .search-wrap { flex-basis: 320px; }
 @media (max-width: 1100px) {
   .nav-right .kbd-hint { display: none; }
 }
@@ -291,7 +306,9 @@ body.is-tool .search-btn { flex-basis: 320px; }
   .rail, .rail-toggle, .divider, .nav-right .kbd-hint { display: none !important; }
   .set-switch { margin-right: 0; }
   .nav-left { flex-basis: 100%; order: -1; }
-  .search-btn { flex: 1 1 200px; }
+  .search-wrap { flex: 1 1 200px; }
+  .update-what { display: none; }
+  .search-wrap.has-update .search-btn { padding-right: 96px; }
   .nav-right { flex: 0 0 auto; }
   .stage { padding: 8px; }
 }
@@ -312,11 +329,17 @@ body.is-tool .search-btn { flex-basis: 320px; }
       </span>
     </div>
 
-    <button type="button" class="search-btn" id="searchBtn" aria-label="Search tools">
-      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#666666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-      <span>Search tools</span>
-      <kbd class="mod-p"></kbd>
-    </button>
+    <div class="search-wrap" id="searchWrap">
+      <button type="button" class="search-btn" id="searchBtn" aria-label="Search tools">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#666666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <span>Search tools</span>
+        <kbd class="mod-p"></kbd>
+      </button>
+      <button type="button" class="update-chip" id="updateChip" hidden>
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+        <span class="update-what"><span id="updateWhat">New version</span> ·</span><span>Reload</span>
+      </button>
+    </div>
 
     <div class="nav-right">
       <button type="button" class="icon-btn tool-only" id="prevBtn" aria-label="Previous tool" title="Previous tool (,)">
@@ -369,7 +392,7 @@ body.is-tool .search-btn { flex-basis: 320px; }
 <section class="stage" id="stage" hidden>
     <iframe id="frame" title="Tool" allow="clipboard-read; clipboard-write; fullscreen; camera; microphone"></iframe>
     <div class="fallback" id="fallback" hidden>
-      <p><span id="fallbackName"></span> only runs in its own tab</p>
+      <p><span id="fallbackName"></span> <span id="fallbackWhy">only runs in its own tab</span></p>
       <a class="primary-btn" id="fallbackLink" href="./" target="_blank" rel="noopener">Open in new tab <kbd>o</kbd></a>
     </div>
 </section>
@@ -613,11 +636,14 @@ body.is-tool .search-btn { flex-basis: 320px; }
     $('openBtn').href = t.url;
     $('fallbackLink').href = t.url;
     $('fallbackName').textContent = t.name;
-    frame.hidden = !t.embed;
-    $('fallback').hidden = t.embed;
+    // Tools hosted elsewhere can't be kept offline; say so instead of showing the browser's error page.
+    const embed = t.embed && !(t.external && !navigator.onLine);
+    $('fallbackWhy').textContent = t.embed ? 'is hosted elsewhere and needs a connection' : 'only runs in its own tab';
+    frame.hidden = !embed;
+    $('fallback').hidden = embed;
     frame.title = t.name;
-    if (t.embed && frame.getAttribute('src') !== t.url) frame.setAttribute('src', t.url);
-    if (!t.embed) frame.removeAttribute('src');
+    if (embed && frame.getAttribute('src') !== t.url) frame.setAttribute('src', t.url);
+    if (!embed) frame.removeAttribute('src');
     syncFrameFocus();
   }
 
@@ -635,8 +661,14 @@ body.is-tool .search-btn { flex-basis: 320px; }
       .catch((err) => { delete lists[set]; throw err; });
   }
 
+  // Pending updates (see setupOffline): site = a newer chrome waits for a reload; frameTouched = the open
+  // tool has been used since it loaded, so it isn't reloaded under someone's hands.
+  const update = { site: false, frameTouched: true };
+
   let routeSeq = 0;
   function route() {
+    // Moving to another tool or page anyway: take a waiting site update along, unseen.
+    if (update.site) { location.reload(); return; }
     const { set, slug } = parseHash();
     const seq = ++routeSeq;
     const fresh = set !== state.set || !TOOLS.length;
@@ -853,10 +885,16 @@ body.is-tool .search-btn { flex-basis: 320px; }
   // Same-origin tools: let ⌘P / ⌘K open search even while the iframe has focus.
   $('frame').addEventListener('load', () => {
     let same = false;
+    update.frameTouched = true;
     try {
-      $('frame').contentWindow.addEventListener('keydown', (e) => {
+      const win = $('frame').contentWindow;
+      win.addEventListener('keydown', (e) => {
         if (isSearchCombo(e)) { e.preventDefault(); e.stopPropagation(); openPalette(); }
       }, true);
+      // Until someone uses the tool, a newer version of it can replace it without losing anything.
+      update.frameTouched = false;
+      const touched = () => { update.frameTouched = true; };
+      ['pointerdown', 'keydown', 'input', 'change', 'drop', 'paste', 'wheel'].forEach((ev) => win.addEventListener(ev, touched, { capture: true, once: true }));
       same = true;
     } catch (err) { /* cross-origin tool: shortcuts work once focus is back on the chrome */ }
     document.body.classList.toggle('frame-same-origin', same);
@@ -909,6 +947,8 @@ body.is-tool .search-btn { flex-basis: 320px; }
   $('railToggle').addEventListener('click', toggleRail);
   window.addEventListener('hashchange', route);
   window.addEventListener('popstate', route);
+  window.addEventListener('online', () => { if (state.active) render(); });
+  window.addEventListener('offline', () => { if (state.active) render(); });
 
   document.body.tabIndex = -1;
   document.querySelectorAll('.mod-p').forEach((el) => { el.textContent = MOD + (IS_MAC ? '' : ' ') + 'P'; });
@@ -916,8 +956,109 @@ body.is-tool .search-btn { flex-basis: 320px; }
     '<dt>' + keys.map(kbd).join('') + '</dt><dd>' + esc(label) + '</dd>'
   ).join('');
 
+  /* ---------- offline and updates (sw.js) ----------
+     The service worker keeps the chrome and every local tool available offline and revalidates each
+     page on load, so opening or refreshing the site always gives the latest version. While a tab
+     stays open, newer versions are applied quietly, only where they changed, at a moment that
+     interrupts nobody:
+     - tools.json / media/tools.json: the lists re-render in place (new tools appear, no reload);
+     - the open tool: its frame reloads if nobody has used it yet, else the next time it's opened;
+     - the chrome itself: reloads on the landing page, in a background tab, or with the next move
+       to another tool or page.
+     Only while an update has to wait does the search field offer a reload (#updateChip). */
+  function setupOffline() {
+    const sw = navigator.serviceWorker;
+    if (!sw || !window.isSecureContext) return;
+    // The service worker names pages without query or hash (?view=… etc. is the same page).
+    const bare = (href) => { const u = new URL(href, location.href); u.search = ''; u.hash = ''; return u.href; };
+    const pageUrl = () => bare(location.href);
+    const frameUrl = () => {
+      const src = $('frame').getAttribute('src');
+      return src && !isExternal(src) && !$('frame').hidden ? bare(src) : null;
+    };
+    const registryUrl = (set) => bare(dirOf(set) + 'tools.json');
+    let staleFrame = null;
+
+    // Nothing to lose: no tool open, or one nobody has used yet. Overlays count as in use.
+    const idle = () => (!state.active || !update.frameTouched) && !paletteOpen() && !helpOpen();
+    // Shown only while an update waits for a moment it can't interrupt anyone; usually never.
+    function showChip() {
+      const tool = !update.site && staleFrame && staleFrame === frameUrl();
+      $('searchWrap').classList.toggle('has-update', !!(update.site || tool));
+      $('updateChip').hidden = !(update.site || tool);
+      $('updateWhat').textContent = update.site ? 'New version' : 'Tool updated';
+      $('updateChip').setAttribute('aria-label', update.site ? 'New version of the site: reload' : 'This tool was updated: reload it');
+    }
+    function reloadFrame() {
+      staleFrame = null;
+      try { $('frame').contentWindow.location.reload(); } catch (e) { /* cross-origin: nothing to do */ }
+      showChip();
+    }
+    // A new tool, or a changed name/description/screenshot: swap the list in place.
+    function refreshSet(set) {
+      if (!lists[set]) return;
+      delete lists[set];
+      loadSet(set).then((list) => {
+        if (state.set !== set) return;
+        TOOLS = list;
+        renderHome();
+        render();
+        if (paletteOpen()) renderResults();
+      }).catch(() => {});
+    }
+    // Apply what's waiting if that interrupts nobody: the tab is in the background, or nothing is in use.
+    function settle() {
+      if (update.site && (document.hidden || !state.active) && idle()) { location.reload(); return; }
+      if (staleFrame && staleFrame === frameUrl() && document.hidden && !update.frameTouched) reloadFrame();
+      showChip();
+    }
+
+    function applyUpdates(urls) {
+      Object.keys(SETS).forEach((set) => { if (urls.includes(registryUrl(set))) refreshSet(set); });
+      if (urls.includes(pageUrl())) update.site = true;
+      const frame = frameUrl();
+      if (frame && urls.includes(frame)) {
+        if (update.frameTouched) staleFrame = frame; else reloadFrame();
+      }
+      settle();
+    }
+    sw.addEventListener('message', (e) => {
+      if (e.data && e.data.type === 'updated') applyUpdates(e.data.urls || []);
+    });
+    // Opening another tool (or the same one again) loads its latest version anyway.
+    $('frame').addEventListener('load', () => { if (staleFrame && staleFrame !== frameUrl()) staleFrame = null; showChip(); });
+    $('updateChip').addEventListener('click', () => { if (update.site) location.reload(); else reloadFrame(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) settle(); });
+
+    let reg = null, lastCheck = Date.now();
+    function check() {
+      if (!reg || !sw.controller || !navigator.onLine || document.hidden) return;
+      if (Date.now() - lastCheck < 30 * 1000) return;
+      lastCheck = Date.now();
+      reg.update().catch(() => {});
+      const urls = [pageUrl(), frameUrl()].concat(Object.keys(lists).map(registryUrl)).filter(Boolean);
+      const ch = new MessageChannel();
+      ch.port1.onmessage = (e) => applyUpdates((e.data && e.data.changed) || []);
+      sw.controller.postMessage({ type: 'check', urls }, [ch.port2]);
+    }
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    window.addEventListener('online', () => { lastCheck = 0; check(); });
+    setInterval(check, 5 * 60 * 1000);
+
+    window.addEventListener('load', () => {
+      sw.register('sw.js', { scope: './' }).then((r) => {
+        reg = r;
+        // Save every tool for offline use once the page has settled, then refresh them now and then.
+        const warm = () => sw.ready.then((x) => x.active && x.active.postMessage({ type: 'warm' }));
+        setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(warm, { timeout: 5000 }) : warm()), 2000);
+      }).catch(() => {});
+    });
+  }
+
   route();
   searchFromUrl();
+  setupOffline();
 })();
 </script>
 </body>

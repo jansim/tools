@@ -8,6 +8,8 @@ tools.json            registry of all tools; the chrome renders only from this f
 media/tools.json      registry of the media collection (see "Media tools"); fetched only on demand.
 media/<slug>/         one media tool per folder, same rules as a tool folder
 opensearch.xml        lets browsers add the site as a search engine (?q= opens the match or the palette)
+sw.js                 service worker: offline copies of everything, silent updates (see "Offline and updates")
+manifest.webmanifest  makes the site installable as an app (PWA); icons in icons/
 scripts/check-tools.mjs   validates tools.json and media/tools.json (node, no deps)
 <slug>/index.html     one self-contained tool per folder
 <slug>/screenshot.png optional preview image
@@ -137,6 +139,22 @@ code, kbd { font-family: var(--mono); }
 ```
 
 Style principles: white ground, light (300) Roboto, thin 1 px grey lines, one red accent used sparingly, 6 px radii, no gradients/glows/emoji-as-icons inside tools (the chrome's tool emoji are the one exception), inline stroke SVG icons, touch targets ≥ 44 px.
+
+## Offline and updates
+
+The site is a PWA: `index.html` registers `sw.js`, which keeps the chrome and every local tool (both registries, run in the iframe or on their own) working offline, and picks up new versions without anyone reloading. Nothing to maintain when adding a tool:
+
+- The list of what to keep offline comes from `tools.json` and `media/tools.json` at runtime: each local tool's page, its screenshot, and the CDN files its page names (`<script src>`, `<link href>`, Google Fonts and their font files, and any `https://…/file.js|.mjs|.css|.wasm` string in the source).
+- **Files loaded on demand under a URL the code builds** (e.g. `BASE + 'pdf.worker.min.mjs'`) or the tool's own extra files (e.g. `example.jpg`) aren't found in the source. List them in the head so they're available offline from the start: `<meta name="offline-assets" content="https://…/a.mjs example.jpg">` (relative URLs resolve against the tool's page). Anything missed is still cached the first time it's used.
+- Only CDN hosts in `CDN_HOSTS` in `sw.js` are cached (cdnjs, jsDelivr, unpkg, esm.sh, Skypack, Tailwind CDN, Google Fonts). Add a host there if a tool needs another CDN offline. Runtime data (map tiles, APIs) is never cached.
+- Pages and `*.json` are network-first (revalidated on every load, falling back to the cache when offline or after 3.5 s); pinned CDN files are cache-first; the rest stale-while-revalidate.
+- Opening or refreshing the site always gives the latest version. An open tab also checks when it comes back to the foreground and every 5 minutes, and applies only what changed, at a moment that interrupts nobody:
+  - `tools.json` / `media/tools.json`: the lists re-render in place, so a new tool appears without a reload (and is saved for offline use right away);
+  - the open tool: its iframe reloads quietly if nobody has used it yet, otherwise it's fresh the next time it's opened;
+  - the chrome (`index.html`, a site-wide change): reloads right away on the landing page or in a background tab, otherwise with the next move to another tool or page.
+  Only while an update has to wait does the search field turn light red and offer "Reload" (`#updateChip`); most people never see it. Changes to `sw.js` itself take over quietly.
+- External tools (`url` set) can't work offline; the chrome says so instead of showing a browser error.
+- Bump `VERSION` in `sw.js` only when its caching logic changes; content changes need nothing.
 
 ## Running locally
 
