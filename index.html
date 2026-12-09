@@ -177,9 +177,10 @@ body:not(.is-tool) .tool-only { display: none !important; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 24px; }
 .tile { position: relative; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--bg); transition: border-color .15s, box-shadow .15s; }
 .tile:hover { border-color: var(--line-strong); box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
-.ribbon { position: absolute; top: 18px; right: -34px; width: 132px; transform: rotate(45deg); z-index: 1; pointer-events: none;
-  display: flex; align-items: center; justify-content: center; gap: 4px; padding: 3px 0;
-  background: var(--accent); color: #fff; font: 500 11px/1.4 var(--sans); letter-spacing: .06em; text-transform: uppercase; box-shadow: 0 1px 3px rgba(0,0,0,0.15); }
+.ext-badge { position: absolute; top: 10px; right: 10px; z-index: 1; pointer-events: none;
+  display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px;
+  border: 1px solid var(--line-strong); border-radius: var(--radius); background: rgba(255,255,255,0.94);
+  color: var(--muted); font: 400 12px/1 var(--sans); box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
 .tile-main { display: flex; flex-direction: column; border: 0; padding: 0; background: transparent; text-align: left; cursor: pointer; }
 .shot {
   width: 100%; aspect-ratio: 16 / 10; background: var(--soft-2); display: flex; align-items: center; justify-content: center;
@@ -563,7 +564,7 @@ body.is-tool .search-wrap { flex-basis: 320px; }
 
     $('grid').innerHTML = shown.map((t) => [t, TOOLS.indexOf(t)]).map(([t, i]) =>
       '<article class="tile">' +
-        (t.external ? '<span class="ribbon" title="Hosted elsewhere">External<svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M9 7h8v8"/></svg></span>' : '') +
+        (t.external ? '<span class="ext-badge" title="Hosted elsewhere">External<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M9 7h8v8"/></svg></span>' : '') +
         '<button type="button" class="tile-main" data-open="' + esc(t.slug) + '">' +
           shot(t) +
           '<span class="tile-body">' +
