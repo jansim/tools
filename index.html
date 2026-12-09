@@ -177,8 +177,9 @@ body:not(.is-tool) .tool-only { display: none !important; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 24px; }
 .tile { position: relative; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--bg); transition: border-color .15s, box-shadow .15s; }
 .tile:hover { border-color: var(--line-strong); box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
-.ribbon { position: absolute; top: 18px; right: -34px; width: 132px; transform: rotate(45deg); z-index: 1; pointer-events: none;
-  display: flex; align-items: center; justify-content: center; gap: 4px; padding: 3px 0;
+/* centred on the corner diagonal, 40px in from each edge, so the visible part of the band fits the label */
+.ribbon { position: absolute; top: 40px; right: 40px; width: 180px; height: 22px; transform: translate(50%, -50%) rotate(45deg); z-index: 1; pointer-events: none;
+  display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0;
   background: var(--accent); color: #fff; font: 500 11px/1.4 var(--sans); letter-spacing: .06em; text-transform: uppercase; box-shadow: 0 1px 3px rgba(0,0,0,0.15); }
 .tile-main { display: flex; flex-direction: column; border: 0; padding: 0; background: transparent; text-align: left; cursor: pointer; }
 .shot {
