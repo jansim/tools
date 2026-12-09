@@ -12,8 +12,9 @@
 //   anything else (map tiles, APIs, …)     not touched.
 //
 // Updates: a changed page that was served from the cache is announced to open windows with
-// {type: 'updated', urls}; the chrome then reloads it when that can't lose anyone's work.
-// The chrome also sends {type: 'check'} when the tab comes back to the foreground.
+// {type: 'updated', urls}; the chrome applies it only where it changed (see setupOffline in
+// index.html). The chrome also sends {type: 'check'} when the tab comes back to the foreground and
+// every few minutes. A changed tools.json saves new tools for offline use straight away.
 // See AGENTS.md ("Offline and updates").
 'use strict';
 
@@ -44,6 +45,7 @@ const isPinned = (u) => {
 };
 // Pages are stored without their query, so ?q=… opens offline too.
 const pageKey = (u) => { const x = new URL(u); x.search = ''; x.hash = ''; return x.href; };
+const isRegistry = (u) => u === abs('tools.json') || u === abs('media/tools.json');
 const isPageish = (u) => /\/$|\.html$|\.json$|\.xml$|\.webmanifest$/.test(new URL(u).pathname);
 
 /* ---------- lifecycle ---------- */
@@ -87,7 +89,7 @@ self.addEventListener('message', (event) => {
     event.waitUntil((async () => {
       const changed = await check(msg.urls || []).catch(() => []);
       if (port) port.postMessage({ type: 'checked', changed });
-      await warm(false).catch(() => {});
+      await warm(changed.some(isRegistry)).catch(() => {});
     })());
   }
 });
@@ -150,6 +152,10 @@ async function networkFirst(event, key, isNav) {
     }
     return res;
   })();
+  // A new or changed tool: save it for offline use now, not at the next periodic refresh.
+  if (isRegistry(key) && cached) {
+    event.waitUntil(network.then((res) => (res.ok && differs(cached, res) ? warm(true) : null)).catch(() => {}));
+  }
 
   if (!cached) {
     try {

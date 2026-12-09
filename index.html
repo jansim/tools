@@ -223,6 +223,19 @@ body:not(.is-tool) .rail { position: sticky; top: 0; align-self: flex-start; hei
   background: var(--accent); color: #FFFFFF; text-decoration: none; font-weight: 400;
 }
 .primary-btn:hover { background: var(--accent-ink); }
+/* Shown when a newer version needs a reload (sw.js); everything else updates without asking. */
+.update-notice {
+  position: fixed; right: 16px; bottom: 16px; z-index: 40; max-width: calc(100vw - 32px);
+  display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 14px;
+  background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--radius);
+  box-shadow: 0 4px 16px rgba(51, 51, 51, 0.12); font-size: 14px;
+}
+.update-notice[hidden] { display: none; }
+.update-reload {
+  min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--radius); background: var(--accent-bg);
+  color: var(--accent-ink); font: inherit; font-weight: 400; cursor: pointer; white-space: nowrap;
+}
+.update-reload:hover { background: var(--accent); color: #FFFFFF; }
 .primary-btn kbd { border-color: rgba(255,255,255,0.6); background: transparent; color: #FFFFFF; }
 
 /* ---------- overlays ---------- */
@@ -395,6 +408,14 @@ body.is-tool .search-btn { flex-basis: 320px; }
       <span class="keys"><kbd>esc</kbd> close</span>
     </div>
   </div>
+</div>
+
+<div class="update-notice" id="updateNotice" role="status" hidden>
+  <span id="updateText"></span>
+  <button type="button" class="update-reload" id="updateReload">Reload</button>
+  <button type="button" class="icon-btn" id="updateClose" aria-label="Dismiss">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+  </button>
 </div>
 
 <div class="overlay help" id="help" hidden>
@@ -637,14 +658,12 @@ body.is-tool .search-btn { flex-basis: 320px; }
       .catch((err) => { delete lists[set]; throw err; });
   }
 
-  // Newer versions found by the service worker, applied when nobody loses work (see setupOffline).
-  const update = { chromeStale: false, frameTouched: true };
+  // Whether the open tool has been used since it loaded (see setupOffline: untouched tools update quietly).
+  const update = { frameTouched: true };
 
   let routeSeq = 0;
   function route() {
     const { set, slug } = parseHash();
-    // A newer chrome arrived while a tool was open: pick it up now that the tool is closed.
-    if (update.chromeStale && !slug) { location.reload(); return; }
     const seq = ++routeSeq;
     const fresh = set !== state.set || !TOOLS.length;
     state.set = set;
@@ -933,45 +952,86 @@ body.is-tool .search-btn { flex-basis: 320px; }
 
   /* ---------- offline and updates (sw.js) ----------
      The service worker keeps the chrome and every local tool available offline and revalidates each
-     page on load, so a fresh visit is always current. For a tab that stays open, newer versions are
-     applied the moment that can't lose work: the chrome reloads unless a tool is open (then when it
-     closes), a tool frame reloads if nobody has touched it yet (otherwise the next time it's opened). */
+     page on load, so a fresh visit is always current. While a tab stays open, newer versions are
+     applied quietly, only where they changed:
+     - tools.json / media/tools.json: the lists re-render in place (new tools appear, no reload);
+     - the open tool: its frame reloads if nobody has touched it yet, otherwise a notice offers to;
+     - the chrome itself (a site-wide change): a notice offers to reload, or it reloads unseen
+       while the tab is in the background on the landing page. */
   function setupOffline() {
     const sw = navigator.serviceWorker;
     if (!sw || !window.isSecureContext) return;
-    const pageUrl = () => { const u = new URL(location.href); u.search = ''; u.hash = ''; return u.href; };
+    // The service worker names pages without query or hash (?view=… etc. is the same page).
+    const bare = (href) => { const u = new URL(href, location.href); u.search = ''; u.hash = ''; return u.href; };
+    const pageUrl = () => bare(location.href);
     const frameUrl = () => {
       const src = $('frame').getAttribute('src');
-      return src && !isExternal(src) && !$('frame').hidden ? new URL(src, location.href).href : null;
+      return src && !isExternal(src) && !$('frame').hidden ? bare(src) : null;
     };
+    const registryUrl = (set) => bare(dirOf(set) + 'tools.json');
+    let siteStale = false, staleFrame = null;
+
+    function showNotice() {
+      const tool = staleFrame && staleFrame === frameUrl();
+      const t = TOOLS.find((x) => x.slug === state.active);
+      $('updateText').textContent = siteStale ? 'A new version of this site is ready.' : (t ? t.name : 'This tool') + ' has been updated.';
+      $('updateReload').textContent = siteStale ? 'Reload' : 'Reload tool';
+      $('updateNotice').hidden = !siteStale && !tool;
+    }
+    function reloadFrame() {
+      staleFrame = null;
+      try { $('frame').contentWindow.location.reload(); } catch (e) { /* cross-origin: nothing to do */ }
+      showNotice();
+    }
+    // A new tool, or a changed name/description/screenshot: swap the list in place.
+    function refreshSet(set) {
+      if (!lists[set]) return;
+      delete lists[set];
+      loadSet(set).then((list) => {
+        if (state.set !== set) return;
+        TOOLS = list;
+        renderHome();
+        render();
+        if (paletteOpen()) renderResults();
+      }).catch(() => {});
+    }
+
     function applyUpdates(urls) {
-      const frame = frameUrl();
+      Object.keys(SETS).forEach((set) => { if (urls.includes(registryUrl(set))) refreshSet(set); });
       if (urls.includes(pageUrl())) {
-        if (!state.active && !paletteOpen() && !helpOpen()) { location.reload(); return; }
-        update.chromeStale = true;
+        // Nobody is looking and no tool is open: take the new chrome now. Otherwise ask.
+        if (document.hidden && !state.active) { location.reload(); return; }
+        siteStale = true;
       }
-      if (frame && urls.includes(frame) && !update.frameTouched) {
-        try { $('frame').contentWindow.location.reload(); } catch (e) {}
+      const frame = frameUrl();
+      if (frame && urls.includes(frame)) {
+        if (update.frameTouched) staleFrame = frame; else reloadFrame();
       }
+      showNotice();
     }
     sw.addEventListener('message', (e) => {
       if (e.data && e.data.type === 'updated') applyUpdates(e.data.urls || []);
     });
+    // Opening another tool (or the same one again) loads its latest version anyway.
+    $('frame').addEventListener('load', () => { if (staleFrame && staleFrame !== frameUrl()) staleFrame = null; showNotice(); });
+    $('updateReload').addEventListener('click', () => { if (siteStale) location.reload(); else reloadFrame(); });
+    $('updateClose').addEventListener('click', () => { $('updateNotice').hidden = true; });
 
     let reg = null, lastCheck = Date.now();
     function check() {
       if (!reg || !sw.controller || !navigator.onLine || document.hidden) return;
-      if (Date.now() - lastCheck < 60 * 1000) return;
+      if (Date.now() - lastCheck < 30 * 1000) return;
       lastCheck = Date.now();
       reg.update().catch(() => {});
+      const urls = [pageUrl(), frameUrl()].concat(Object.keys(lists).map(registryUrl)).filter(Boolean);
       const ch = new MessageChannel();
       ch.port1.onmessage = (e) => applyUpdates((e.data && e.data.changed) || []);
-      sw.controller.postMessage({ type: 'check', urls: [pageUrl(), frameUrl()].filter(Boolean) }, [ch.port2]);
+      sw.controller.postMessage({ type: 'check', urls }, [ch.port2]);
     }
     document.addEventListener('visibilitychange', check);
     window.addEventListener('focus', check);
     window.addEventListener('online', () => { lastCheck = 0; check(); });
-    setInterval(check, 15 * 60 * 1000);
+    setInterval(check, 5 * 60 * 1000);
 
     window.addEventListener('load', () => {
       sw.register('sw.js', { scope: './' }).then((r) => {
