@@ -148,6 +148,39 @@ pre.xmp { margin: 0; max-height: 240px; overflow: auto; font: 11px/1.5 var(--mon
   border: 2px dashed var(--accent); display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10px;
   color: var(--accent-ink); font-size: 22px; }
 .drop svg { width: 48px; height: 48px; }
+.cmp { position: fixed; inset: 0; z-index: 10; background: var(--bg); display: flex; flex-direction: column; }
+.cbar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.cbar .chips { margin-left: auto; }
+.slot { height: 36px; max-width: 38vw; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--radius);
+  background: var(--bg); color: var(--ink); font: 400 14px var(--sans); cursor: pointer; }
+.slot:hover { border-color: #bbb; }
+.slot .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slot.none .nm { color: var(--faint); }
+.dot { width: 10px; height: 10px; border-radius: 50%; flex: none; display: inline-block; }
+.cbody { flex: 1; min-height: 0; display: grid; grid-template-columns: 140px minmax(0, 1fr); }
+.clist { overflow: auto; border-right: 1px solid var(--line); background: var(--soft); padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.clist .sum { font-size: 12px; color: var(--faint); padding: 4px 6px 8px; flex: none; }
+.clist button { display: flex; align-items: center; gap: 8px; height: 32px; flex: none; padding: 0 8px; border: 0; border-radius: 4px; background: none; font: 13px var(--mono); color: var(--muted); cursor: pointer; }
+.clist button:hover { background: var(--line); }
+.clist button[aria-current=true] { background: var(--accent-bg); color: var(--accent-ink); }
+.clist .st { margin-left: auto; font: 11px var(--sans); }
+.clist .d { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--line-strong); flex: none; }
+.clist .d.diff { background: #C77C02; border-color: #C77C02; }
+.clist .d.same { border-color: #9BC4A0; }
+.cview { overflow: auto; display: flex; flex-direction: column; min-width: 0; background: var(--soft); }
+.cnav { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 16px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.cnav .lg { margin-left: auto; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+.panes { display: grid; grid-template-columns: minmax(0, 1fr) 6px minmax(0, 1fr); gap: 10px; padding: 16px; align-items: start; }
+.panes canvas { display: block; width: 100%; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.08), 0 2px 6px rgba(0,0,0,.08); }
+.panes .gut { position: relative; align-self: stretch; }
+.panes .gut canvas { position: absolute; inset: 0; height: 100%; box-shadow: none; background: none; image-rendering: pixelated; }
+.panes.overlay { grid-template-columns: 6px minmax(0, 900px); justify-content: center; }
+.panes.overlay #cvA, .panes.overlay #cvB, .panes:not(.overlay) #cvO { display: none; }
+@media (max-width: 820px) {
+  .cbody { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .clist { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+  .panes { padding: 10px; gap: 6px; }
+}
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: var(--ink); color: #fff;
   padding: 10px 16px; border-radius: var(--radius); font-size: 14px; font-weight: 400; z-index: 31; box-shadow: 0 4px 16px rgba(0,0,0,.15); max-width: calc(100% - 32px); }
 
@@ -174,6 +207,10 @@ pre.xmp { margin: 0; max-height: 240px; overflow: auto; font: 11px/1.5 var(--mon
     <symbol id="i-undo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
     <symbol id="i-redo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></symbol>
     <symbol id="i-rev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M7 20l-3-3M7 20l3-3"/><path d="M17 20V4M17 4l-3 3M17 4l3 3"/></symbol>
+    <symbol id="i-diff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="12" height="15" rx="2"/><path d="M9 21h10a2 2 0 0 0 2-2V8"/><path d="M7 8h4M9 6v4M7 14h4"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h16M16 4l4 4-4 4"/><path d="M20 16H4M8 12l-4 4 4 4"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></symbol>
   </defs>
 </svg>
 
@@ -183,8 +220,8 @@ pre.xmp { margin: 0; max-height: 240px; overflow: auto; font: 11px/1.5 var(--mon
       <svg class="big"><use href="#i-pdf"/></svg>
       <h1>Merge, split &amp; edit PDFs</h1>
       <p>Drop PDFs anywhere, paste them, or choose files. Everything happens in your browser, nothing is uploaded.</p>
-      <button class="btn primary" id="pick"><svg class="i"><use href="#i-open"/></svg>Choose PDFs</button>
-      <ul><li>Merge</li><li>Split</li><li>Reorder</li><li>Rotate</li><li>Delete pages</li><li>Crop</li><li>Remove password</li><li>View &amp; edit metadata</li></ul>
+      <div class="row" style="justify-content:center"><button class="btn primary" id="pick"><svg class="i"><use href="#i-open"/></svg>Choose PDFs</button><button class="btn" id="cmpBtn"><svg class="i"><use href="#i-diff"/></svg>Compare two PDFs</button></div>
+      <ul><li>Merge</li><li>Split</li><li>Reorder</li><li>Rotate</li><li>Delete pages</li><li>Crop</li><li>Remove password</li><li>View &amp; edit metadata</li><li>Compare</li></ul>
     </div>
     <div class="selbar" id="selbar" hidden>
       <div class="txt" id="selTxt"></div>
@@ -205,7 +242,7 @@ pre.xmp { margin: 0; max-height: 240px; overflow: auto; font: 11px/1.5 var(--mon
 
   <aside class="panel">
     <section class="sec">
-      <div class="label"><span>Files</span><button class="btn sm" id="pick2" title="Add PDFs (Ctrl+O)"><svg class="i"><use href="#i-open"/></svg>Add</button></div>
+      <div class="label"><span>Files</span><span class="row"><button class="btn sm" id="cmpBtn2" title="Compare two PDFs side by side"><svg class="i"><use href="#i-diff"/></svg>Compare</button><button class="btn sm" id="pick2" title="Add PDFs (Ctrl+O)"><svg class="i"><use href="#i-open"/></svg>Add</button></span></div>
       <div class="files" id="files"><div class="hint">No PDFs yet. Several files are merged in the order you add them.</div></div>
     </section>
 
@@ -265,8 +302,38 @@ pre.xmp { margin: 0; max-height: 240px; overflow: auto; font: 11px/1.5 var(--mon
   </aside>
 </div>
 
+<section class="cmp" id="cmp" hidden aria-label="Compare PDFs">
+  <header class="cbar">
+    <button class="slot" data-s="a" title="Choose PDF A"><span class="dot" style="background:#DC3522"></span><span class="nm"></span></button>
+    <button class="icon-btn" id="cSwap" title="Swap A and B" aria-label="Swap A and B"><svg class="i"><use href="#i-swap"/></svg></button>
+    <button class="slot" data-s="b" title="Choose PDF B"><span class="dot" style="background:#2F6FB5"></span><span class="nm"></span></button>
+    <div class="chips" id="cMode"><button class="chip" data-m="side" title="O to toggle">Side by side</button><button class="chip" data-m="overlay" title="O to toggle">Overlay</button></div>
+    <button class="icon-btn" id="cClose" title="Close (Esc)" aria-label="Close compare"><svg class="i"><use href="#i-x"/></svg></button>
+  </header>
+  <div class="cbody">
+    <nav class="clist" id="cList" aria-label="Pages"></nav>
+    <div class="cview">
+      <div class="empty" id="cEmpty">
+        <svg class="big"><use href="#i-diff"/></svg>
+        <h1>Compare two PDFs</h1>
+        <p>Drop both PDFs at once, or one on each half of the window. Pages are compared pixel by pixel; differences show in <b style="color:#DC3522;font-weight:400">red</b> for A and <b style="color:#2F6FB5;font-weight:400">blue</b> for B.</p>
+        <button class="btn primary" id="cPick"><svg class="i"><use href="#i-open"/></svg>Choose PDFs</button>
+      </div>
+      <div class="cnav" id="cNav" hidden>
+        <button class="icon-btn" id="cPrev" title="Previous page (←)" aria-label="Previous page"><svg class="i"><use href="#i-left"/></svg></button>
+        <button class="icon-btn" id="cNext" title="Next page (→)" aria-label="Next page"><svg class="i"><use href="#i-right"/></svg></button>
+        <span id="cInfo"></span>
+        <span class="lg"><span class="dot" style="background:#DC3522"></span>A <span class="dot" style="background:#2F6FB5;margin-left:6px"></span>B</span>
+        <button class="btn sm" id="cPrevD" title="Previous difference (P)">Previous difference</button>
+        <button class="btn sm" id="cNextD" title="Next difference (N)">Next difference</button>
+      </div>
+      <div class="panes" id="cPanes" hidden><canvas id="cvA"></canvas><div class="gut"><canvas id="cvG" width="1" height="1"></canvas></div><canvas id="cvB"></canvas><canvas id="cvO"></canvas></div>
+    </div>
+  </div>
+</section>
+
 <input type="file" id="fileInput" accept="application/pdf,.pdf" multiple hidden>
-<div class="drop" id="drop" hidden><svg><use href="#i-open"/></svg>Drop PDFs to add them</div>
+<div class="drop" id="drop" hidden><svg><use href="#i-open"/></svg><span id="dropTxt">Drop PDFs to add them</span></div>
 <div class="toast" id="toast" hidden></div>
 
 <script>
@@ -291,6 +358,7 @@ pre.xmp { margin: 0; max-height: 240px; overflow: auto; font: 11px/1.5 var(--mon
 
   // ---------- utilities ----------
   const fmtBytes = (b) => b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(2) + ' MB';
+  const isPdf = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
   const base = (n) => n.replace(/\.pdf$/i, '');
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const fileById = (id) => files.find((f) => f.id === id);
@@ -323,7 +391,7 @@ pre.xmp { margin: 0; max-height: 240px; overflow: auto; font: 11px/1.5 var(--mon
 
   // ---------- loading ----------
   async function addFiles(list) {
-    const pdfs = [...list].filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
+    const pdfs = [...list].filter(isPdf);
     const skipped = [...list].length - pdfs.length;
     if (!pdfs.length) { toast(skipped ? 'Those aren\'t PDF files.' : 'No files.'); return; }
     busy('Opening …');
@@ -452,6 +520,7 @@ pre.xmp { margin: 0; max-height: 240px; overflow: auto; font: 11px/1.5 var(--mon
     commit();
     const i = files.findIndex((f) => f.id === id);
     if (i < 0) return;
+    for (const k of ['a', 'b']) if (cmp[k]?.js === files[i].js) cmp[k] = null;
     files[i].js?.destroy();
     files.splice(i, 1);
     pages = pages.filter((p) => p.file !== id);
@@ -1042,19 +1111,188 @@ pre.xmp { margin: 0; max-height: 240px; overflow: auto; font: 11px/1.5 var(--mon
   }
   $('dl').addEventListener('click', () => save(pages, $('outName').value.trim() || defaultName()));
 
+  // ---------- compare ----------
+  const CA = [220, 53, 34], CB = [47, 111, 181], TA = [250, 214, 208], TB = [210, 225, 243];
+  const cmp = { a: null, b: null, n: 0, cur: 1, stat: [], gen: 0, last: null, mode: prefs.cmpMode || 'side' };
+  const cmpOpen = () => !$('cmp').hidden;
+  let pickSlot = null;
+  const pick = (slot) => { pickSlot = slot; fileInput.click(); };
+
+  function openCompare() {
+    if (!cmp.a && !cmp.b) files.filter((f) => f.js).slice(0, 2).forEach((f, i) => cmp['ab'[i]] = { name: f.name, js: f.js });
+    $('cmp').hidden = false;
+    cmpReset();
+    $('cClose').focus();
+  }
+  function closeCompare() { $('cmp').hidden = true; cmp.gen++; }
+
+  async function cmpAdd(list, slot, side) {
+    const pdfs = [...list].filter(isPdf);
+    if (!pdfs.length) return toast('Those aren\'t PDF files.');
+    const slots = pdfs.length > 1 ? ['a', 'b'] : [slot || (!cmp.a ? 'a' : !cmp.b ? 'b' : side || 'b')];
+    try { await getPdfjs(); } catch (e) { return toast(e.message); }
+    for (const [i, f] of pdfs.slice(0, 2).entries()) {
+      const js = await openPlain(f);
+      if (!js) continue;
+      const k = slots[i];
+      if (cmp[k]?.own) cmp[k].js.destroy();
+      cmp[k] = { name: f.name, js, own: true };
+    }
+    cmpReset();
+  }
+  async function openPlain(f) {
+    const data = new Uint8Array(await f.arrayBuffer());
+    for (let password = '';;) {
+      try { return await pdfjs.getDocument({ data: data.slice(), password, isEvalSupported: false }).promise; }
+      catch (e) {
+        if (e?.name !== 'PasswordException') { toast(`“${f.name}” isn't a readable PDF.`); return null; }
+        password = prompt(`Password for “${f.name}”${password ? ' (wrong, try again)' : ''}`);
+        if (password == null) return null;
+      }
+    }
+  }
+
+  function cmpReset() {
+    const g = ++cmp.gen, ready = !!(cmp.a && cmp.b);
+    for (const k of ['a', 'b']) {
+      const el = $('cmp').querySelector(`.slot[data-s="${k}"]`);
+      el.classList.toggle('none', !cmp[k]);
+      el.querySelector('.nm').textContent = cmp[k]?.name || `Choose PDF ${k.toUpperCase()}`;
+    }
+    $('cEmpty').hidden = ready; $('cNav').hidden = $('cPanes').hidden = !ready; $('cSwap').disabled = !ready;
+    cmp.n = ready ? Math.max(cmp.a.js.numPages, cmp.b.js.numPages) : 0;
+    cmp.cur = Math.min(cmp.cur, cmp.n) || 1; cmp.stat = []; cmp.last = null;
+    $('cList').innerHTML = '<div class="sum"></div>' + Array.from({ length: cmp.n }, (_, i) => `<button data-p="${i + 1}"><span class="d"></span>${i + 1}<span class="st"></span></button>`).join('');
+    for (let i = 1; i <= cmp.n; i++) markPage(i);
+    setMode(cmp.mode);
+    if (ready) { cmpShow(cmp.cur); scan(g); }
+  }
+  async function scan(g) {
+    for (let i = 1; i <= cmp.n && g === cmp.gen; i++) {
+      if (cmp.stat[i]) continue;
+      const { stat } = await diffPage(i, 1, false).catch(() => ({ stat: null }));
+      if (g === cmp.gen && stat) { cmp.stat[i] ||= stat; markPage(i); }
+    }
+  }
+  function markPage(i) {
+    const b = $('cList').children[i], s = cmp.stat[i];
+    if (b) {
+      b.querySelector('.d').className = 'd' + (s ? s.diff ? ' diff' : ' same' : '');
+      b.querySelector('.st').textContent = s?.only || '';
+      b.setAttribute('aria-current', i === cmp.cur);
+    }
+    const done = cmp.stat.filter(Boolean), nd = done.filter((x) => x.diff).length;
+    $('cList').firstChild.textContent = !cmp.n ? '' : done.length < cmp.n ? `Comparing … ${done.length}/${cmp.n}` : nd ? `${nd} of ${cmp.n} page${cmp.n > 1 ? 's' : ''} differ` : 'No differences';
+  }
+
+  async function renderPdf(doc, n, scale) {
+    if (n > doc.numPages) return null;
+    const page = await doc.getPage(n), vp = page.getViewport({ scale });
+    const cv = Object.assign(document.createElement('canvas'), { width: Math.ceil(vp.width), height: Math.ceil(vp.height) });
+    await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    return cv;
+  }
+  function pixels(cv, W, H) {
+    const ctx = Object.assign(document.createElement('canvas'), { width: W, height: H }).getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+    if (cv) ctx.drawImage(cv, 0, 0);
+    return ctx.getImageData(0, 0, W, H).data;
+  }
+  async function diffPage(i, scale, draw) {
+    const ca = await renderPdf(cmp.a.js, i, scale), cb = await renderPdf(cmp.b.js, i, scale);
+    const W = Math.max(ca?.width || 0, cb?.width || 0), H = Math.max(ca?.height || 0, cb?.height || 0);
+    const a = pixels(ca, W, H), b = pixels(cb, W, H), rows = new Uint8Array(H);
+    const out = draw ? [new ImageData(W, H), new ImageData(W, H), new ImageData(W, H)] : null;
+    const [oa, ob, oo] = out ? out.map((x) => x.data) : [];
+    let n = 0;
+    for (let p = 0; p < a.length; p += 4) {
+      const d = Math.abs(a[p] - b[p]) > 40 || Math.abs(a[p + 1] - b[p + 1]) > 40 || Math.abs(a[p + 2] - b[p + 2]) > 40;
+      if (d) { n++; rows[(p >> 2) / W | 0] = 1; }
+      if (!out) continue;
+      const ia = 1 - (a[p] * 77 + a[p + 1] * 150 + a[p + 2] * 29) / 65280, ib = 1 - (b[p] * 77 + b[p + 1] * 150 + b[p + 2] * 29) / 65280;
+      for (let c = 0; c < 3; c++) {
+        oa[p + c] = d ? TA[c] + (CA[c] - TA[c]) * ia : a[p + c];
+        ob[p + c] = d ? TB[c] + (CB[c] - TB[c]) * ib : b[p + c];
+        oo[p + c] = d ? (255 - ia * (255 - CA[c])) * (255 - ib * (255 - CB[c])) / 255 : 255 - (255 - a[p + c]) * 0.3;
+      }
+      oa[p + 3] = ob[p + 3] = oo[p + 3] = 255;
+    }
+    return { W, H, out, rows, stat: { diff: n > 0, pct: n / (W * H), only: !ca ? 'B only' : !cb ? 'A only' : '' } };
+  }
+
+  async function cmpShow(i) {
+    const g = cmp.gen;
+    let r = cmp.last?.i === i ? cmp.last : null;
+    if (!r) {
+      try { r = { i, ...await diffPage(i, 2, true) }; } catch { return toast(`Couldn't render page ${i}.`); }
+      if (g !== cmp.gen || i !== cmp.cur) return;
+      cmp.last = r;
+      if (!cmp.stat[i]) { cmp.stat[i] = r.stat; markPage(i); }
+    }
+    ['cvA', 'cvB', 'cvO'].forEach((id, k) => { const c = $(id); c.width = r.W; c.height = r.H; c.getContext('2d').putImageData(r.out[k], 0, 0); });
+    const gc = $('cvG'); gc.height = r.H;
+    const gx = gc.getContext('2d'); gx.fillStyle = '#C77C02';
+    for (let y = 0; y < r.H; y++) if (r.rows[y]) gx.fillRect(0, y - 6, 1, 13);
+    const s = r.stat, pct = s.pct * 100;
+    $('cInfo').textContent = `Page ${i} of ${cmp.n} · ` + (s.only || (s.diff ? (pct < .01 ? '< 0.01' : pct.toFixed(2)) + ' % differs' : 'identical'));
+    $('cPrev').disabled = i <= 1; $('cNext').disabled = i >= cmp.n;
+  }
+  function go(i) {
+    if (!cmp.n) return;
+    i = Math.max(1, Math.min(cmp.n, i));
+    const old = cmp.cur; cmp.cur = i;
+    markPage(old); markPage(i);
+    $('cList').children[i].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    cmpShow(i);
+  }
+  function nextDiff(dir) {
+    for (let i = cmp.cur + dir; i >= 1 && i <= cmp.n; i += dir) if (cmp.stat[i]?.diff) return go(i);
+    toast(cmp.stat.filter(Boolean).length < cmp.n ? 'Still comparing, try again in a moment.' : 'No more differences.');
+  }
+  function setMode(m) {
+    cmp.mode = prefs.cmpMode = m; savePrefs();
+    $('cPanes').classList.toggle('overlay', m === 'overlay');
+    $('cMode').querySelectorAll('.chip').forEach((b) => b.setAttribute('aria-pressed', b.dataset.m === m));
+  }
+  function cmpKey(e) {
+    const k = e.key.toLowerCase();
+    if (e.ctrlKey || e.metaKey) { if (k === 'o') { e.preventDefault(); pick(null); } return; }
+    if (e.target.closest?.('input, select, textarea')) return;
+    const act = { escape: closeCompare, arrowleft: () => go(cmp.cur - 1), arrowright: () => go(cmp.cur + 1),
+      n: () => nextDiff(1), p: () => nextDiff(-1), o: () => setMode(cmp.mode === 'side' ? 'overlay' : 'side') }[k];
+    if (act) { e.preventDefault(); act(); }
+  }
+
+  $('cmpBtn').addEventListener('click', openCompare);
+  $('cmpBtn2').addEventListener('click', openCompare);
+  $('cClose').addEventListener('click', closeCompare);
+  $('cPick').addEventListener('click', () => pick(null));
+  $('cmp').querySelectorAll('.slot').forEach((b) => b.addEventListener('click', () => pick(b.dataset.s)));
+  $('cSwap').addEventListener('click', () => { [cmp.a, cmp.b] = [cmp.b, cmp.a]; cmpReset(); });
+  $('cMode').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) setMode(b.dataset.m); });
+  $('cList').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) go(+b.dataset.p); });
+  $('cPrev').addEventListener('click', () => go(cmp.cur - 1));
+  $('cNext').addEventListener('click', () => go(cmp.cur + 1));
+  $('cPrevD').addEventListener('click', () => nextDiff(-1));
+  $('cNextD').addEventListener('click', () => nextDiff(1));
+
   // ---------- input ----------
   const fileInput = $('fileInput');
   $('pick').addEventListener('click', () => fileInput.click());
   $('pick2').addEventListener('click', () => fileInput.click());
-  fileInput.addEventListener('change', () => { addFiles(fileInput.files); fileInput.value = ''; });
+  fileInput.addEventListener('change', () => {
+    const fl = [...fileInput.files]; fileInput.value = '';
+    cmpOpen() ? cmpAdd(fl, pickSlot) : addFiles(fl);
+  });
 
   document.addEventListener('paste', (e) => {
     const fl = [...(e.clipboardData?.files || [])];
-    if (fl.length) { e.preventDefault(); addFiles(fl); }
+    if (fl.length) { e.preventDefault(); cmpOpen() ? cmpAdd(fl) : addFiles(fl); }
   });
 
   document.addEventListener('keydown', (e) => {
     if (e.altKey) return;
+    if (cmpOpen()) return cmpKey(e);
     const inField = e.target.closest && e.target.closest('input, textarea, select');
     const k = e.key.toLowerCase();
     if (e.ctrlKey || e.metaKey) {
@@ -1085,13 +1323,13 @@ pre.xmp { margin: 0; max-height: 240px; overflow: auto; font: 11px/1.5 var(--mon
   const drop = $('drop');
   let depth = 0;
   const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
-  window.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; drop.hidden = false; });
+  window.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); depth++; drop.hidden = false; $('dropTxt').textContent = cmpOpen() ? 'Drop two PDFs, or one on each half' : 'Drop PDFs to add them'; });
   window.addEventListener('dragover', (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
   window.addEventListener('dragleave', (e) => { if (!hasFiles(e)) return; if (--depth <= 0) { depth = 0; drop.hidden = true; } });
   window.addEventListener('drop', (e) => {
     if (!hasFiles(e)) return;
     e.preventDefault(); depth = 0; drop.hidden = true;
-    addFiles(e.dataTransfer.files);
+    cmpOpen() ? cmpAdd(e.dataTransfer.files, null, e.clientX < innerWidth / 2 ? 'a' : 'b') : addFiles(e.dataTransfer.files);
   });
 
   renderSplit();

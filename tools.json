@@ -65,9 +65,9 @@
     "slug": "pdf-toolkit",
     "name": "PDF Toolkit",
     "emoji": "📝",
-    "description": "Merge, split, reorder, rotate, delete and crop PDF pages, remove passwords, and view or edit all document metadata.",
+    "description": "Merge, split, reorder, rotate, delete and crop PDF pages, remove passwords, view or edit all document metadata, and compare two PDFs visually.",
     "tags": ["pdf", "merge", "split", "crop", "convert"],
-    "keywords": ["combine", "join", "extract pages", "reorder", "rotate", "unlock", "decrypt", "password", "metadata", "info", "trim", "margins"],
+    "keywords": ["diff", "compare", "difference", "combine", "join", "extract pages", "reorder", "rotate", "unlock", "decrypt", "password", "metadata", "info", "trim", "margins"],
     "screenshot": "pdf-toolkit/screenshot.png",
     "added": "2026-11-15"
   },
