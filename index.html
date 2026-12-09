@@ -114,8 +114,9 @@ body.is-tool .crumb-site {
 @media (prefers-reduced-motion: reduce) { .crumb-site, body.is-tool .crumb-site { transition: none; } }
 .crumb-ico { --ico: 30px; margin: 0 8px 0 6px; }
 .crumb-tool { font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.search-wrap { position: relative; flex: 0 1 440px; min-width: 0; display: flex; }
 .search-btn {
-  flex: 0 1 440px; min-width: 0; height: 42px; padding: 0 10px 0 12px;
+  flex: 1; min-width: 0; height: 42px; padding: 0 10px 0 12px;
   display: flex; align-items: center; gap: 10px;
   border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--soft);
   color: var(--faint); cursor: text; text-align: left;
@@ -123,6 +124,17 @@ body.is-tool .crumb-site {
 .search-btn:hover { border-color: #BDBDBD; }
 .search-btn span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .search-btn kbd { background: var(--bg); padding: 3px 6px; }
+/* A newer version that needs a reload (sw.js): the search field takes a light accent tint and
+   offers it on its right end. Most updates apply on their own; see setupOffline. */
+.update-chip {
+  position: absolute; right: 5px; top: 5px; bottom: 5px; display: none; align-items: center; gap: 6px;
+  padding: 0 10px; border: 0; border-radius: 4px; background: var(--bg); color: var(--accent-ink);
+  font: inherit; font-size: 13px; font-weight: 400; white-space: nowrap; cursor: pointer;
+}
+.update-chip:hover { background: var(--accent); color: #FFFFFF; }
+.search-wrap.has-update .update-chip { display: flex; }
+.search-wrap.has-update .search-btn { background: var(--accent-bg); border-color: var(--accent-line); padding-right: 190px; }
+.search-wrap.has-update .search-btn kbd { display: none; }
 .nav-right { flex: 1 1 0; min-width: max-content; display: flex; justify-content: flex-end; align-items: center; gap: 2px; }
 .icon-btn {
   height: 44px; padding: 0 8px; display: flex; align-items: center; gap: 4px;
@@ -223,19 +235,6 @@ body:not(.is-tool) .rail { position: sticky; top: 0; align-self: flex-start; hei
   background: var(--accent); color: #FFFFFF; text-decoration: none; font-weight: 400;
 }
 .primary-btn:hover { background: var(--accent-ink); }
-/* Shown when a newer version needs a reload (sw.js); everything else updates without asking. */
-.update-notice {
-  position: fixed; right: 16px; bottom: 16px; z-index: 40; max-width: calc(100vw - 32px);
-  display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 14px;
-  background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--radius);
-  box-shadow: 0 4px 16px rgba(51, 51, 51, 0.12); font-size: 14px;
-}
-.update-notice[hidden] { display: none; }
-.update-reload {
-  min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--radius); background: var(--accent-bg);
-  color: var(--accent-ink); font: inherit; font-weight: 400; cursor: pointer; white-space: nowrap;
-}
-.update-reload:hover { background: var(--accent); color: #FFFFFF; }
 .primary-btn kbd { border-color: rgba(255,255,255,0.6); background: transparent; color: #FFFFFF; }
 
 /* ---------- overlays ---------- */
@@ -288,7 +287,7 @@ body:not(.is-tool) .rail { position: sticky; top: 0; align-self: flex-start; hei
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-body.is-tool .search-btn { flex-basis: 320px; }
+body.is-tool .search-wrap { flex-basis: 320px; }
 @media (max-width: 1100px) {
   .nav-right .kbd-hint { display: none; }
 }
@@ -304,7 +303,9 @@ body.is-tool .search-btn { flex-basis: 320px; }
   .rail, .rail-toggle, .divider, .nav-right .kbd-hint { display: none !important; }
   .set-switch { margin-right: 0; }
   .nav-left { flex-basis: 100%; order: -1; }
-  .search-btn { flex: 1 1 200px; }
+  .search-wrap { flex: 1 1 200px; }
+  .update-what { display: none; }
+  .search-wrap.has-update .search-btn { padding-right: 96px; }
   .nav-right { flex: 0 0 auto; }
   .stage { padding: 8px; }
 }
@@ -325,11 +326,17 @@ body.is-tool .search-btn { flex-basis: 320px; }
       </span>
     </div>
 
-    <button type="button" class="search-btn" id="searchBtn" aria-label="Search tools">
-      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#666666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-      <span>Search tools</span>
-      <kbd class="mod-p"></kbd>
-    </button>
+    <div class="search-wrap" id="searchWrap">
+      <button type="button" class="search-btn" id="searchBtn" aria-label="Search tools">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#666666" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <span>Search tools</span>
+        <kbd class="mod-p"></kbd>
+      </button>
+      <button type="button" class="update-chip" id="updateChip" hidden>
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+        <span class="update-what"><span id="updateWhat">New version</span> ·</span><span>Reload</span>
+      </button>
+    </div>
 
     <div class="nav-right">
       <button type="button" class="icon-btn tool-only" id="prevBtn" aria-label="Previous tool" title="Previous tool (,)">
@@ -408,14 +415,6 @@ body.is-tool .search-btn { flex-basis: 320px; }
       <span class="keys"><kbd>esc</kbd> close</span>
     </div>
   </div>
-</div>
-
-<div class="update-notice" id="updateNotice" role="status" hidden>
-  <span id="updateText"></span>
-  <button type="button" class="update-reload" id="updateReload">Reload</button>
-  <button type="button" class="icon-btn" id="updateClose" aria-label="Dismiss">
-    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-  </button>
 </div>
 
 <div class="overlay help" id="help" hidden>
@@ -658,11 +657,14 @@ body.is-tool .search-btn { flex-basis: 320px; }
       .catch((err) => { delete lists[set]; throw err; });
   }
 
-  // Whether the open tool has been used since it loaded (see setupOffline: untouched tools update quietly).
-  const update = { frameTouched: true };
+  // Pending updates (see setupOffline): site = a newer chrome waits for a reload; frameTouched = the open
+  // tool has been used since it loaded, so it isn't reloaded under someone's hands.
+  const update = { site: false, frameTouched: true };
 
   let routeSeq = 0;
   function route() {
+    // Moving to another tool or page anyway: take a waiting site update along, unseen.
+    if (update.site) { location.reload(); return; }
     const { set, slug } = parseHash();
     const seq = ++routeSeq;
     const fresh = set !== state.set || !TOOLS.length;
@@ -952,12 +954,14 @@ body.is-tool .search-btn { flex-basis: 320px; }
 
   /* ---------- offline and updates (sw.js) ----------
      The service worker keeps the chrome and every local tool available offline and revalidates each
-     page on load, so a fresh visit is always current. While a tab stays open, newer versions are
-     applied quietly, only where they changed:
+     page on load, so opening or refreshing the site always gives the latest version. While a tab
+     stays open, newer versions are applied quietly, only where they changed, at a moment that
+     interrupts nobody:
      - tools.json / media/tools.json: the lists re-render in place (new tools appear, no reload);
-     - the open tool: its frame reloads if nobody has touched it yet, otherwise a notice offers to;
-     - the chrome itself (a site-wide change): a notice offers to reload, or it reloads unseen
-       while the tab is in the background on the landing page. */
+     - the open tool: its frame reloads if nobody has used it yet, else the next time it's opened;
+     - the chrome itself: reloads on the landing page, in a background tab, or with the next move
+       to another tool or page.
+     Only while an update has to wait does the search field offer a reload (#updateChip). */
   function setupOffline() {
     const sw = navigator.serviceWorker;
     if (!sw || !window.isSecureContext) return;
@@ -969,19 +973,22 @@ body.is-tool .search-btn { flex-basis: 320px; }
       return src && !isExternal(src) && !$('frame').hidden ? bare(src) : null;
     };
     const registryUrl = (set) => bare(dirOf(set) + 'tools.json');
-    let siteStale = false, staleFrame = null;
+    let staleFrame = null;
 
-    function showNotice() {
-      const tool = staleFrame && staleFrame === frameUrl();
-      const t = TOOLS.find((x) => x.slug === state.active);
-      $('updateText').textContent = siteStale ? 'A new version of this site is ready.' : (t ? t.name : 'This tool') + ' has been updated.';
-      $('updateReload').textContent = siteStale ? 'Reload' : 'Reload tool';
-      $('updateNotice').hidden = !siteStale && !tool;
+    // Nothing to lose: no tool open, or one nobody has used yet. Overlays count as in use.
+    const idle = () => (!state.active || !update.frameTouched) && !paletteOpen() && !helpOpen();
+    // Shown only while an update waits for a moment it can't interrupt anyone; usually never.
+    function showChip() {
+      const tool = !update.site && staleFrame && staleFrame === frameUrl();
+      $('searchWrap').classList.toggle('has-update', !!(update.site || tool));
+      $('updateChip').hidden = !(update.site || tool);
+      $('updateWhat').textContent = update.site ? 'New version' : 'Tool updated';
+      $('updateChip').setAttribute('aria-label', update.site ? 'New version of the site: reload' : 'This tool was updated: reload it');
     }
     function reloadFrame() {
       staleFrame = null;
       try { $('frame').contentWindow.location.reload(); } catch (e) { /* cross-origin: nothing to do */ }
-      showNotice();
+      showChip();
     }
     // A new tool, or a changed name/description/screenshot: swap the list in place.
     function refreshSet(set) {
@@ -995,27 +1002,29 @@ body.is-tool .search-btn { flex-basis: 320px; }
         if (paletteOpen()) renderResults();
       }).catch(() => {});
     }
+    // Apply what's waiting if that interrupts nobody: the tab is in the background, or nothing is in use.
+    function settle() {
+      if (update.site && (document.hidden || !state.active) && idle()) { location.reload(); return; }
+      if (staleFrame && staleFrame === frameUrl() && document.hidden && !update.frameTouched) reloadFrame();
+      showChip();
+    }
 
     function applyUpdates(urls) {
       Object.keys(SETS).forEach((set) => { if (urls.includes(registryUrl(set))) refreshSet(set); });
-      if (urls.includes(pageUrl())) {
-        // Nobody is looking and no tool is open: take the new chrome now. Otherwise ask.
-        if (document.hidden && !state.active) { location.reload(); return; }
-        siteStale = true;
-      }
+      if (urls.includes(pageUrl())) update.site = true;
       const frame = frameUrl();
       if (frame && urls.includes(frame)) {
         if (update.frameTouched) staleFrame = frame; else reloadFrame();
       }
-      showNotice();
+      settle();
     }
     sw.addEventListener('message', (e) => {
       if (e.data && e.data.type === 'updated') applyUpdates(e.data.urls || []);
     });
     // Opening another tool (or the same one again) loads its latest version anyway.
-    $('frame').addEventListener('load', () => { if (staleFrame && staleFrame !== frameUrl()) staleFrame = null; showNotice(); });
-    $('updateReload').addEventListener('click', () => { if (siteStale) location.reload(); else reloadFrame(); });
-    $('updateClose').addEventListener('click', () => { $('updateNotice').hidden = true; });
+    $('frame').addEventListener('load', () => { if (staleFrame && staleFrame !== frameUrl()) staleFrame = null; showChip(); });
+    $('updateChip').addEventListener('click', () => { if (update.site) location.reload(); else reloadFrame(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) settle(); });
 
     let reg = null, lastCheck = Date.now();
     function check() {
