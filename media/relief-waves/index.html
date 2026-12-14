@@ -140,6 +140,7 @@ input[type=text],input[type=number],select{background:var(--field);border:1px so
       <div class="row"><label for="relief">Height</label><input type="range" id="relief" min="0.2" max="4" step="0.05"><output id="relief-o"></output></div>
       <div class="row"><label for="smooth">Smoothing</label><input type="range" id="smooth" min="0" max="1" step="0.01"><output id="smooth-o"></output></div>
       <div class="row"><label for="persp">Perspective</label><input type="range" id="persp" min="0" max="1" step="0.01"><output id="persp-o"></output></div>
+      <div class="row"><label for="blur">Depth blur</label><input type="range" id="blur" min="0" max="1" step="0.01"><output id="blur-o"></output></div>
       <label class="check"><input type="checkbox" id="flip"> Mirror left and right</label>
     </section>
 
@@ -216,7 +217,7 @@ function palette(stops,vivid){
 
 // back (sky) first, front wave last
 const PALETTES=[
- ["Big Sur",["#0A57A3","#1F7BC6","#4CA1DC","#A9CBEA","#E7ECF1","#F2B640","#F28A3A","#EF5841","#EE2547","#D71C66","#A62679","#6B3283","#36306E"]],
+ ["Big Sur",["#1A6FAA","#2C8CC2","#4E9FD2","#A3BBDE","#CDD5E0","#E8B79E","#EC9A4C","#EE5A43","#EE4F41","#EF1D46","#D4236F","#B02F7C","#7C3B7C","#45437A"]],
  ["Dusk",["#2A2F6B","#3E3A85","#6A4699","#9C559F","#CB6A9C","#EB8E93","#F6B98E","#FBDDB0"]],
  ["Ocean",["#E6F5F3","#B5E2DD","#73C8C9","#35A6BA","#1E7FA6","#1A5D8E","#183F70","#0F2650"]],
  ["Forest",["#F1F3E2","#CFE0B3","#9DC487","#6BA36C","#4A8460","#326651","#224B40","#14302B"]],
@@ -255,8 +256,8 @@ const KM_MIN=3,KM_MAX=3000;
 
 const DEFAULTS={
  name:"Big Sur coast",lat:36.25,lon:-121.62,widthKm:50,facing:50,depth:.3,sea:false,
- layers:9,relief:1.3,smooth:.6,persp:.35,flip:false,
- pal:0,stops:PALETTES[0][1].slice(),vivid:.8,sweep:.12,shadow:.35,glow:.3,grain:.035,
+ layers:7,relief:1.5,smooth:.75,persp:.35,blur:.5,flip:false,
+ pal:0,stops:PALETTES[0][1].slice(),vivid:1,sweep:.12,shadow:.4,glow:.25,grain:.02,
  outW:2560,outH:1440
 };
 let S=JSON.parse(JSON.stringify(DEFAULTS));
@@ -267,7 +268,7 @@ function adopt(o){
   S.widthKm=clamp(S.widthKm,KM_MIN,KM_MAX);S.outW=clamp(Math.round(S.outW),200,8000);S.outH=clamp(Math.round(S.outH),200,8000);
 }
 let persistT=0;
-function persist(){clearTimeout(persistT);persistT=setTimeout(()=>{try{localStorage.setItem("relief-waves-v2",JSON.stringify(S))}catch(e){}},300)}
+function persist(){clearTimeout(persistT);persistT=setTimeout(()=>{try{localStorage.setItem("relief-waves-v3",JSON.stringify(S))}catch(e){}},300)}
 
 /* ---------- elevation: AWS Terrain Tiles (terrarium PNG), public and keyless ----------
    height in metres = R*256 + G + B/256 - 32768. Only the tiles that the profiles cross are fetched. */
@@ -403,48 +404,72 @@ function ridgePath(xs,ys,x0,x1,bottom){
   if(bottom!=null){p.lineTo(x1,bottom);p.lineTo(x0,bottom);p.closePath()}
   return p;
 }
+/* canvas blur filter where the browser has it (checked by drawing, since setting an unknown property also "works");
+   otherwise blur comes from drawing the wave's mask small and scaling it up */
+const HAS_FILTER=(()=>{try{const c=document.createElement("canvas");c.width=c.height=9;const x=c.getContext("2d");x.filter="blur(2px)";x.fillRect(4,4,1,1);return x.getImageData(1,4,1,1).data[3]>0}catch(e){return false}})();
+const scratch={};
+function layerCanvas(name,w,h){
+  let c=scratch[name];if(!c)c=scratch[name]=document.createElement("canvas");
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+  const x=c.getContext("2d");x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation="source-over";x.filter="none";x.clearRect(0,0,w,h);
+  return[c,x];
+}
+// the wave's shape with soft edges of about r px, as an alpha mask the size of the picture
+function softMask(path,W,H,r){
+  let sc=1,blur=0;
+  if(r>.6){if(HAS_FILTER){sc=clamp(r/3,1,6);blur=r/sc}else sc=clamp(r*1.2,1,24)}
+  const m=Math.ceil(blur*3)+2,mw=Math.ceil(W/sc)+2*m,mh=Math.ceil(H/sc)+2*m;
+  const [c,x]=layerCanvas("mask",mw,mh);
+  x.setTransform(1/sc,0,0,1/sc,m,m);
+  if(blur)x.filter="blur("+blur.toFixed(2)+"px)";
+  x.fillStyle="#fff";x.fill(path);
+  return{c,sx:m,sy:m,sw:W/sc,sh:H/sc};
+}
 function render(ctx,W,H){
-  const k=Math.sqrt(W*H/(1920*1080)),N=S.layers,pal=palette(S.stops,S.vivid),pad=Math.max(W,H)*.05;
+  const k=Math.sqrt(W*H/(1920*1080)),N=S.layers,pal=palette(S.stops,S.vivid),pad=Math.max(W,H)*.06;
   const data=smoothed(),span=data?Math.max(data.hi-data.lo,30):1,lo=data?data.lo:0;
   ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,H);
   const Wp=W*OVER,X0=-pad,X1=W+pad,Y1=H+pad;
-  // colour runs on a gentle diagonal, top right toward bottom left, shared by every wave,
-  // so neighbouring waves blend into each other instead of forming hard stripes
-  const diag=(t)=>{
-    const g=ctx.createLinearGradient(W*.8,-H*.15,W*.2,H*1.15);
-    for(let s=0;s<=8;s++){const u=s/8;g.addColorStop(u,pal.css(t+S.sweep*(u-.5)*2))}
+  // colour runs on a gentle diagonal, top right toward bottom left, shared by every wave
+  const diag=(c,t,dl)=>{
+    const g=c.createLinearGradient(W*.8,-H*.15,W*.2,H*1.15);
+    for(let s=0;s<=8;s++){const u=s/8;g.addColorStop(u,pal.css(t+S.sweep*(u-.5)*2,dl))}
     return g;
   };
-  ctx.fillStyle=diag(0);ctx.fillRect(0,0,W,H);
-  const sky=ctx.createLinearGradient(0,0,0,H*.4);
-  sky.addColorStop(0,"rgba(0,0,0,.08)");sky.addColorStop(1,"rgba(0,0,0,0)");
-  ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+  ctx.fillStyle=diag(ctx,0);ctx.fillRect(0,0,W,H);
 
-  const band=H*.8/N,top=H*.1,amp=S.relief*Math.min(band*2.2,W*.16);
+  const band=H*.8/N,top=H*.1,amp=S.relief*Math.min(band*2.2,W*.16),step=.84/N;
   const xs=new Float32Array(M),ys=new Float32Array(M);
   for(let j=0;j<M;j++)xs[j]=(W-Wp)/2+Wp*j/(M-1);
   const OFF=Math.max(W,H)*4;
   for(let i=0;i<N;i++){
-    const t=.06+.76*(i+1)/N,base=top+band*(i+.85);
+    const t=.05+step*(i+1),base=top+band*(i+.85),depth=N>1?i/(N-1):1;
     const pf=(1-S.persp)+S.persp*2*(i+1)/(N+1),a=amp*pf,e=data&&data.prof[i];
     for(let j=0;j<M;j++)ys[j]=base-(e?(e[j]-lo)/span:0)*a;
+    let minY=Infinity;for(let j=0;j<M;j++)if(ys[j]<minY)minY=ys[j];
     const path=ridgePath(xs,ys,X0,X1,Y1);
-    // fill, casting a soft shadow in a deeper shade of its own colour onto the wave behind
-    ctx.save();
-    if(S.shadow>0){ctx.shadowColor=pal.css(t,-.3,(.45*S.shadow).toFixed(3));ctx.shadowBlur=(60*S.shadow+10)*k;ctx.shadowOffsetY=-6*k}
-    ctx.fillStyle=diag(t);ctx.fill(path);
-    ctx.restore();
-    // a slightly deeper body further down, so each wave reads as a layer even without shadows
-    const minY=Math.min(...ys),dg=ctx.createLinearGradient(0,minY,0,base+band*1.8);
-    dg.addColorStop(0,"rgba(0,0,0,0)");dg.addColorStop(1,"rgba(0,0,0,.07)");
-    ctx.fillStyle=dg;ctx.fill(path);
-    // light along the crest: a blurred stroke drawn far off-canvas whose shadow lands on the crest, clipped to the wave
+    // the wave on its own canvas: flat colour, drifting toward the next wave's colour further down
+    const [lc,lx]=layerCanvas("layer",W,H);
+    lx.fillStyle=diag(lx,t);lx.fillRect(0,0,W,H);
+    const drift=lx.createLinearGradient(0,minY,0,Math.max(base+band*2.2,minY+1));
+    drift.addColorStop(0,pal.css(t+step*.15,0,0));drift.addColorStop(.4,pal.css(t+step*.45,0,.25));drift.addColorStop(1,pal.css(t+step*.9,0,.6));
+    lx.fillStyle=drift;lx.fillRect(0,0,W,H);
+    // light along the crest: a blurred stroke drawn far off-canvas whose shadow lands on the crest
     if(S.glow>0){
-      ctx.save();ctx.clip(path);
-      ctx.shadowColor="rgba(255,255,255,"+(.6*S.glow).toFixed(3)+")";ctx.shadowBlur=26*k;ctx.shadowOffsetX=OFF;
-      ctx.translate(-OFF,0);ctx.lineWidth=7*k;ctx.strokeStyle="#000";ctx.stroke(ridgePath(xs,ys,X0,X1));
-      ctx.restore();
+      lx.save();lx.clip(path);
+      lx.shadowColor="rgba(255,255,255,"+(.5*S.glow).toFixed(3)+")";lx.shadowBlur=(30+50*depth)*k;lx.shadowOffsetX=OFF;
+      lx.translate(-OFF,0);lx.lineWidth=10*k;lx.strokeStyle="#000";lx.stroke(ridgePath(xs,ys,X0,X1));
+      lx.restore();
     }
+    // cut it to the wave's shape, out of focus toward the front
+    const r=S.blur*Math.pow(depth,2.4)*34*k,mk=softMask(path,W,H,r);
+    lx.globalCompositeOperation="destination-in";lx.imageSmoothingEnabled=true;lx.imageSmoothingQuality="high";
+    lx.drawImage(mk.c,mk.sx,mk.sy,mk.sw,mk.sh,0,0,W,H);
+    // onto the picture, shading the wave behind in a deeper shade of its own colour
+    ctx.save();
+    if(S.shadow>0){ctx.shadowColor=pal.css(t-step*.3,-.18,(.5*S.shadow).toFixed(3));ctx.shadowBlur=(30+90*S.shadow)*k;ctx.shadowOffsetY=-4*k}
+    ctx.drawImage(lc,0,0);
+    ctx.restore();
   }
   ctx.restore();
   if(S.grain>0){
@@ -698,6 +723,7 @@ slider("layers",()=>S.layers,v=>S.layers=v,v=>String(v));
 slider("relief",()=>S.relief,v=>S.relief=v,v=>v.toFixed(2)+"×");
 slider("smooth",()=>S.smooth,v=>S.smooth=v,pct);
 slider("persp",()=>S.persp,v=>S.persp=v,pct);
+slider("blur",()=>S.blur,v=>S.blur=v,pct);
 slider("vivid",()=>S.vivid,v=>S.vivid=v,pct);
 slider("sweep",()=>S.sweep,v=>S.sweep=v,v=>(v>0?"+":"")+Math.round(v*100));
 slider("shadow",()=>S.shadow,v=>S.shadow=v,pct);
@@ -805,7 +831,7 @@ function build(){
   $("copy").addEventListener("click",copyImage);
 }
 
-try{adopt(JSON.parse(localStorage.getItem("relief-waves-v2")||"null"))}catch(e){}
+try{adopt(JSON.parse(localStorage.getItem("relief-waves-v3")||"null"))}catch(e){}
 build();syncUI();
 if(S.name)$("place").value=S.name;
 requestField(true);schedule();
