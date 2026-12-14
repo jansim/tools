@@ -63,7 +63,6 @@ input[type=text],input[type=number],select{background:var(--field);border:1px so
 .suggest em{font-style:normal;color:var(--faint)}
 .mapbox{position:relative;border:1px solid var(--rule);border-radius:var(--radius);overflow:hidden;background:#E3E1DC}
 #map{display:block;width:100%;aspect-ratio:16/11;cursor:grab;touch-action:none}
-#map.dragging{cursor:grabbing}
 .mapbox .attr{position:absolute;right:0;bottom:0;padding:1px 5px;background:rgba(255,255,255,.85);font-size:10.5px;color:#333;border-top-left-radius:4px}
 .mapbox .attr a{color:inherit}
 .mapbox .zoom{position:absolute;left:6px;top:6px;display:flex;flex-direction:column;gap:4px}
@@ -97,7 +96,7 @@ input[type=text],input[type=number],select{background:var(--field);border:1px so
 .frame{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
 .sheet{position:relative;flex:none;border-radius:2px;box-shadow:0 1px 2px rgba(0,0,0,.12),0 10px 30px -12px rgba(0,0,0,.28)}
 #view{display:block;width:100%;height:100%;border-radius:inherit;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
-#view.dragging{cursor:grabbing}
+#map.dragging,#view.dragging{cursor:grabbing}
 .busy{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--ink);color:#fff;font:400 12px var(--font-mono);padding:5px 11px;border-radius:999px;pointer-events:none;white-space:nowrap}
 .readout{display:flex;flex-wrap:wrap;gap:4px 18px;justify-content:center;font:400 12px var(--font-mono);color:var(--faint);font-variant-numeric:tabular-nums}
 .readout b{font-weight:400;color:var(--ink)}
@@ -206,6 +205,8 @@ input[type=text],input[type=number],select{background:var(--field);border:1px so
 const $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 const RAD=Math.PI/180;
+const wrap=lon=>((lon+540)%360)-180,kmLon=lat=>111.32*Math.max(.05,Math.cos(lat*RAD));
+const el=(tag,props)=>Object.assign(document.createElement(tag),props);
 
 /* ---------- colour: palettes are mixed in OKLab so blends stay clean ---------- */
 const lin=c=>{c/=255;return c<=.04045?c/12.92:Math.pow((c+.055)/1.055,2.4)};
@@ -258,7 +259,7 @@ const PLACES=[
  ["Torres del Paine",-51,-73,60],["Rio de Janeiro",-22.95,-43.3,60],["Southern Alps, New Zealand",-43.6,170.3,260],
  ["Fiordland",-45.3,167.4,160],["Tasmania",-42,146.5,250],["Svalbard",78.6,17,300],["Greenland",72,-40,1800]
 ];
-const QUICK=["Big Sur coast","Alps","Himalaya","Dolomites","Grand Canyon","Patagonia","Mount Fuji","Norwegian fjords","Iceland"];
+const QUICK=["Big Sur coast","Alps","Himalaya","Dolomites","Grand Canyon","Patagonia","Mount Fuji","Norwegian fjords","Iceland","Surprise me"];
 
 const SIZES=[
  ["Desktop",[["Full HD",1920,1080],["QHD",2560,1440],["4K UHD",3840,2160],["5K",5120,2880],["6K",6016,3384],["Ultrawide",3440,1440],["Super ultrawide",5120,1440]]],
@@ -322,17 +323,16 @@ function loadTile(k){
    spread over `depth` (a share of the width) along the looking direction. Back profile first. */
 const M=640;
 // the profiles run a little past both edges, so smoothing has data there
-const OVER=1.08;
-function overscan(){return{Wp:S.outW*OVER,Hp:S.outH}}
+const OVER=1.08,M0=Math.floor(M*(1-1/OVER)/2); // M0: first sample inside the picture
 function profileLines(st){
-  const {Wp}=overscan(),L=st.widthKm*Wp/st.outW,D=st.widthKm*st.depth,N=st.layers;
+  const L=st.widthKm*OVER,D=st.widthKm*st.depth,N=st.layers;
   const f=st.facing*RAD,fx=Math.sin(f),fy=Math.cos(f),rx=Math.cos(f),ry=-Math.sin(f),sgn=st.flip?-1:1;
-  const kx=1/(111.32*Math.max(.05,Math.cos(st.lat*RAD))),ky=1/110.574,lines=[];
+  const kx=1/kmLon(st.lat),ky=1/110.574,lines=[];
   for(let i=0;i<N;i++){
     const d=N>1?D/2-D*i/(N-1):0,pts=new Float64Array(M*2);
     for(let j=0;j<M;j++){
       const x=sgn*(-L/2+L*j/(M-1)),ex=rx*x+fx*d,ny=ry*x+fy*d;
-      pts[j*2]=st.lat+ny*ky;pts[j*2+1]=((st.lon+ex*kx+540)%360)-180;
+      pts[j*2]=st.lat+ny*ky;pts[j*2+1]=wrap(st.lon+ex*kx);
     }
     lines.push(pts);
   }
@@ -342,20 +342,15 @@ function tileKey(z,lat,lon){
   const n=1<<z;return z+"/"+(Math.floor((lon+180)/360*n)%n+n)%n+"/"+clamp(Math.floor(mercY(lat)*n),0,n-1);
 }
 let field=null,fieldKey="",loadSeq=0,loadTimer=0;
-function fieldParams(){
-  const {Wp}=overscan();
-  return JSON.stringify([S.lat.toFixed(5),S.lon.toFixed(5),S.widthKm.toFixed(3),S.depth,S.facing,S.layers,S.flip,Math.round(Wp/S.outW*200)]);
-}
+const fieldParams=()=>JSON.stringify([S.lat.toFixed(5),S.lon.toFixed(5),S.widthKm.toFixed(3),S.depth,S.facing,S.layers,S.flip]);
 function requestField(now){
   const key=fieldParams();if(key===fieldKey)return;
   clearTimeout(loadTimer);
   if(now)loadField(key);else loadTimer=setTimeout(()=>loadField(key),120);
 }
 async function loadField(key){
-  const my=++loadSeq,st=JSON.parse(JSON.stringify(Object.assign({},S,{outW:S.outW})));
-  const {lines,L}=profileLines(st),cos=Math.max(.05,Math.cos(st.lat*RAD));
-  const step=L/(M-1);
-  let z=clamp(Math.ceil(Math.log2(40075.017*cos/(256*step))),1,14),need;
+  const my=++loadSeq,{lines,L}=profileLines({...S});
+  let z=clamp(Math.ceil(Math.log2(kmLon(S.lat)*360/(256*L/(M-1)))),1,14),need;
   for(;;){
     need=new Set();
     for(const p of lines)for(let j=0;j<M;j++)need.add(tileKey(z,p[j*2],p[j*2+1]));
@@ -393,7 +388,7 @@ function smoothed(){
   if(smoothCache&&smoothCache.key===key)return smoothCache;
   const sig=S.smooth*S.smooth*48,R=Math.ceil(sig*3),w=[];
   for(let k=-R;k<=R;k++)w.push(sig>0?Math.exp(-k*k/(2*sig*sig)):1);
-  let lo=Infinity,hi=-Infinity;
+  let lo=Infinity,hi=-Infinity; // only the part inside the picture counts for the height range
   const prof=field.prof.map(src=>{
     const a=new Float32Array(M);
     for(let j=0;j<M;j++){
@@ -401,9 +396,7 @@ function smoothed(){
       for(let k=-R;k<=R;k++){const i=clamp(j+k,0,M-1),v=S.sea?src[i]:Math.max(0,src[i]);s+=v*w[k+R];ws+=w[k+R]}
       a[j]=s/ws;
     }
-    // only the visible middle counts for the height range
-    const {Wp}=overscan(),m0=Math.floor(M*(1-S.outW/Wp)/2);
-    for(let j=m0;j<M-m0;j++){if(a[j]<lo)lo=a[j];if(a[j]>hi)hi=a[j]}
+    for(let j=M0;j<M-M0;j++){if(a[j]<lo)lo=a[j];if(a[j]>hi)hi=a[j]}
     return a;
   });
   smoothCache={key,prof,lo,hi};
@@ -467,7 +460,7 @@ function render(ctx,W,H){
   const k=Math.sqrt(W*H/(1920*1080)),N=S.layers,pal=palette(S.stops,S.vivid),pad=Math.max(W,H)*.06;
   const data=smoothed(),span=data?Math.max(data.hi-data.lo,30):1,lo=data?data.lo:0;
   ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,H);
-  const Wp=W*OVER,X0=-pad,X1=W+pad,Y1=H+pad;
+  const Wp=W*OVER,X0=-pad,X1=W+pad,Y1=H+pad,OFF=Math.max(W,H)*4;
   // colour runs on a gentle diagonal, top right toward bottom left, shared by every wave
   const diag=(c,t,dl)=>{
     const g=c.createLinearGradient(W*.8,-H*.15,W*.2,H*1.15);
@@ -479,13 +472,11 @@ function render(ctx,W,H){
   const band=H*.8/N,top=H*.1,amp=S.relief*Math.min(band*2.2,W*.16),step=.84/N;
   const xs=new Float32Array(M),ys=new Float32Array(M);
   for(let j=0;j<M;j++)xs[j]=(W-Wp)/2+Wp*j/(M-1);
-  const OFF=Math.max(W,H)*4;
   for(let i=0;i<N;i++){
     const t=.05+step*(i+1),base=top+band*(i+.85),depth=N>1?i/(N-1):1;
     const pf=(1-S.persp)+S.persp*2*(i+1)/(N+1),a=amp*pf,e=data&&data.prof[i];
     for(let j=0;j<M;j++)ys[j]=base-(e?(e[j]-lo)/span:0)*a;
-    let minY=Infinity;for(let j=0;j<M;j++)if(ys[j]<minY)minY=ys[j];
-    const path=ridgePath(xs,ys,X0,X1,Y1);
+    const minY=Math.min(...ys),path=ridgePath(xs,ys,X0,X1,Y1);
     // the wave on its own canvas: flat colour, drifting toward the next wave's colour further down
     const [lc,lx]=layerCanvas("layer",W,H);
     lx.fillStyle=diag(lx,t);lx.fillRect(0,0,W,H);
@@ -559,27 +550,23 @@ function setStatus(id,msg,err){const el=$(id);el.textContent=msg||"";el.classLis
 
 /* ---------- moving around: shared by the map and the preview ---------- */
 function moveKm(east,north){
-  const kx=1/(111.32*Math.max(.05,Math.cos(S.lat*RAD)));
-  S.lat=clamp(S.lat+north/110.574,-84,84);S.lon=((S.lon+east*kx+540)%360)-180;S.name="";
+  S.lat=clamp(S.lat+north/110.574,-84,84);S.lon=wrap(S.lon+east/kmLon(S.lat));S.name="";
   $("place").value="";syncUI();schedule();
 }
 function zoomBy(f){S.widthKm=clamp(S.widthKm*f,KM_MIN,KM_MAX);syncUI();schedule()}
-
-/* preview drag: sideways moves along the waves, up and down moves through them */
-(function(){
+// drag to pan (onMove gets the pointer movement in CSS px), scroll to zoom
+function pannable(target,onMove){
   let d=null;
-  view.addEventListener("pointerdown",e=>{d={x:e.clientX,y:e.clientY};view.setPointerCapture(e.pointerId);view.classList.add("dragging")});
-  view.addEventListener("pointermove",e=>{
-    if(!d)return;
-    const r=view.getBoundingClientRect(),dx=e.clientX-d.x,dy=e.clientY-d.y;d={x:e.clientX,y:e.clientY};
-    const u=dx,v=dy;
-    const along=-u/r.width*S.widthKm*(S.flip?-1:1),fwd=v/(r.height*.84)*S.widthKm*S.depth;
-    const f=S.facing*RAD;moveKm(Math.cos(f)*along+Math.sin(f)*fwd,-Math.sin(f)*along+Math.cos(f)*fwd);
-  });
-  const up=()=>{d=null;view.classList.remove("dragging")};
-  view.addEventListener("pointerup",up);view.addEventListener("pointercancel",up);
-  view.addEventListener("wheel",e=>{e.preventDefault();zoomBy(Math.exp(e.deltaY*(e.deltaMode?.05:.0015)))},{passive:false});
-})();
+  target.addEventListener("pointerdown",e=>{d=[e.clientX,e.clientY];target.setPointerCapture(e.pointerId);target.classList.add("dragging")});
+  target.addEventListener("pointermove",e=>{if(d){onMove(e.clientX-d[0],e.clientY-d[1]);d=[e.clientX,e.clientY]}});
+  for(const ev of ["pointerup","pointercancel"])target.addEventListener(ev,()=>{d=null;target.classList.remove("dragging")});
+  target.addEventListener("wheel",e=>{e.preventDefault();zoomBy(Math.exp(e.deltaY*(e.deltaMode?.05:.0015)))},{passive:false});
+}
+// preview: sideways moves along the waves, up and down moves through them
+pannable(view,(dx,dy)=>{
+  const r=view.getBoundingClientRect(),along=-dx/r.width*S.widthKm*(S.flip?-1:1),fwd=dy/(r.height*.84)*S.widthKm*S.depth,f=S.facing*RAD;
+  moveKm(Math.cos(f)*along+Math.sin(f)*fwd,-Math.sin(f)*along+Math.cos(f)*fwd);
+});
 
 /* ---------- locator map: OpenStreetMap tiles with the profiles drawn on top ---------- */
 const mapEl=$("map"),mctx=mapEl.getContext("2d"),osm=new Map();
@@ -597,9 +584,8 @@ function drawMap(){
   const dpr=Math.min(window.devicePixelRatio||1,2);
   if(mapEl.width!==Math.round(cw*dpr)){mapEl.width=Math.round(cw*dpr);mapEl.height=Math.round(ch*dpr)}
   const c=mctx;c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle="#E3E1DC";c.fillRect(0,0,cw,ch);
-  const {lines}=profileLines(S),cos=Math.max(.05,Math.cos(S.lat*RAD));
-  const span=Math.max(S.widthKm*1.35,S.widthKm*S.depth*1.9);
-  const zf=clamp(Math.log2(156543.03*cos/(span*1000/Math.min(cw,ch*1.3))),0,18);mapZ=zf;
+  const {lines}=profileLines(S),span=S.widthKm*Math.max(1.35,S.depth*1.9);
+  const zf=clamp(Math.log2(kmLon(S.lat)*360/256/(span/Math.min(cw,ch*1.3))),0,18);mapZ=zf;
   const z=clamp(Math.round(zf),0,18),sc=Math.pow(2,zf-z),n=1<<z;
   const cx=(S.lon+180)/360*256*n,cy=mercY(S.lat)*256*n;
   const tx0=Math.floor((cx-cw/2/sc)/256),tx1=Math.floor((cx+cw/2/sc)/256),ty0=Math.max(0,Math.floor((cy-ch/2/sc)/256)),ty1=Math.min(n-1,Math.floor((cy+ch/2/sc)/256));
@@ -610,9 +596,8 @@ function drawMap(){
   }
   c.fillStyle="rgba(255,255,255,.25)";c.fillRect(0,0,cw,ch);
   // project with the fractional zoom
-  const Z=256*Math.pow(2,zf),pcx=(S.lon+180)/360*Z,pcy=mercY(S.lat)*Z;
-  const P=(lat,lon)=>{let dl=lon-S.lon;dl=((dl+540)%360)-180;return[cw/2+dl/360*Z,ch/2+(mercY(lat)*Z-pcy)]};
-  const pal=palette(S.stops,S.vivid),N=lines.length,{Wp}=overscan(),m0=Math.floor(M*(1-S.outW/Wp)/2);
+  const Z=256*Math.pow(2,zf),pcy=mercY(S.lat)*Z,P=(lat,lon)=>[cw/2+wrap(lon-S.lon)/360*Z,ch/2+mercY(lat)*Z-pcy];
+  const pal=palette(S.stops,S.vivid),N=lines.length;
   c.lineCap="round";
   lines.forEach((p,i)=>{
     c.beginPath();
@@ -621,31 +606,17 @@ function drawMap(){
     c.strokeStyle=pal.css((i+1)/N);c.lineWidth=i===N-1?3:1.8;c.stroke();
   });
   // mark the visible part of the front wave
-  const f=lines[N-1],[ax,ay]=P(f[m0*2],f[m0*2+1]),[bx,by]=P(f[(M-1-m0)*2],f[(M-1-m0)*2+1]);
   c.fillStyle="#fff";c.strokeStyle="#333";c.lineWidth=1.5;
-  for(const [x,y] of [[ax,ay],[bx,by]]){c.beginPath();c.arc(x,y,4,0,7);c.fill();c.stroke()}
+  for(const j of [M0,M-1-M0]){const [x,y]=P(lines[N-1][j*2],lines[N-1][j*2+1]);c.beginPath();c.arc(x,y,4,0,7);c.fill();c.stroke()}
   // looking direction
   const fr=S.facing*RAD,dx=Math.sin(fr),dy=-Math.cos(fr),[mx,my]=P(S.lat,S.lon),L=22;
   c.strokeStyle="#333";c.fillStyle="#333";c.lineWidth=2;c.beginPath();c.moveTo(mx-dx*L*.6,my-dy*L*.6);c.lineTo(mx+dx*L*.6,my+dy*L*.6);c.stroke();
   c.beginPath();c.moveTo(mx+dx*L,my+dy*L);c.lineTo(mx+dx*L*.45-dy*7,my+dy*L*.45+dx*7);c.lineTo(mx+dx*L*.45+dy*7,my+dy*L*.45-dx*7);c.closePath();c.fill();
 }
-(function(){
-  let d=null;
-  mapEl.addEventListener("pointerdown",e=>{d={x:e.clientX,y:e.clientY};mapEl.setPointerCapture(e.pointerId);mapEl.classList.add("dragging")});
-  mapEl.addEventListener("pointermove",e=>{
-    if(!d)return;
-    const dx=e.clientX-d.x,dy=e.clientY-d.y;d={x:e.clientX,y:e.clientY};
-    const Z=256*Math.pow(2,mapZ),lon=S.lon-dx/Z*360;
-    const lat=Math.atan(Math.sinh(Math.PI*(1-2*(mercY(S.lat)-dy/Z))))/RAD;
-    S.lat=clamp(lat,-84,84);S.lon=((lon+540)%360)-180;S.name="";$("place").value="";syncUI();schedule();
-  });
-  const up=()=>{d=null;mapEl.classList.remove("dragging")};
-  mapEl.addEventListener("pointerup",up);mapEl.addEventListener("pointercancel",up);
-  mapEl.addEventListener("wheel",e=>{e.preventDefault();zoomBy(Math.exp(e.deltaY*(e.deltaMode?.05:.0015)))},{passive:false});
-  mapEl.addEventListener("dblclick",e=>{e.preventDefault();zoomBy(e.shiftKey?2:.5)});
-  $("map-in").addEventListener("click",()=>zoomBy(.6));
-  $("map-out").addEventListener("click",()=>zoomBy(1/.6));
-})();
+pannable(mapEl,(dx,dy)=>{const kmPx=kmLon(S.lat)*360/(256*Math.pow(2,mapZ));moveKm(-dx*kmPx,dy*kmPx)});
+mapEl.addEventListener("dblclick",e=>{e.preventDefault();zoomBy(e.shiftKey?2:.5)});
+$("map-in").addEventListener("click",()=>zoomBy(.6));
+$("map-out").addEventListener("click",()=>zoomBy(1/.6));
 
 /* ---------- places: built-in list first, then Photon (OpenStreetMap data, keyless, CORS-enabled) ---------- */
 function goPlace(p){
@@ -667,7 +638,7 @@ function parseCoords(q){
 const GEO_URL="https://photon.komoot.io/api/",geoCache=new Map();let geoTimer=0,sugSeq=0;
 function widthFor(p,lat){
   if(Array.isArray(p.extent)&&p.extent.length===4){
-    const [w,n,e,so]=p.extent,kmW=Math.abs(e-w)*111.32*Math.max(.05,Math.cos(lat*RAD)),kmH=Math.abs(n-so)*110.574;
+    const [w,n,e,so]=p.extent,kmW=Math.abs(e-w)*kmLon(lat),kmH=Math.abs(n-so)*110.574;
     return clamp(Math.max(kmW,kmH)*1.1,KM_MIN,KM_MAX);
   }
   return{country:1200,state:400,county:150,city:60}[p.type]||40;
@@ -688,8 +659,7 @@ function clearSuggest(){clearTimeout(geoTimer);sugSeq++;$("suggest").innerHTML="
 function renderSuggest(list){
   const box=$("suggest");box.innerHTML="";
   for(const it of list){
-    const b=document.createElement("button");b.type="button";
-    b.innerHTML="<span>"+esc(it.p[0])+(it.sub?' <em>'+esc(it.sub)+'</em>':"")+"</span><small>"+fmtCoord(it.p[1],it.p[2])+"</small>";
+    const b=el("button",{type:"button",innerHTML:"<span>"+esc(it.p[0])+(it.sub?' <em>'+esc(it.sub)+'</em>':"")+"</span><small>"+fmtCoord(it.p[1],it.p[2])+"</small>"});
     b.addEventListener("click",()=>goPlace(it.p));box.appendChild(b);
   }
 }
@@ -791,30 +761,28 @@ const ICON_REV='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 function buildStops(){
   const box=$("stops");box.innerHTML="";
   S.stops.forEach((c,i)=>{
-    const inp=document.createElement("input");inp.type="color";inp.value=c;inp.title="Colour "+(i+1)+(i===0?" (sky)":i===S.stops.length-1?" (front)":"");
+    const inp=el("input",{type:"color",value:c,title:"Colour "+(i+1)+(i===0?" (sky)":i===S.stops.length-1?" (front)":"")});
     inp.setAttribute("aria-label",inp.title);
     inp.addEventListener("input",()=>{S.stops[i]=inp.value;S.pal=-1;syncPal();schedule()});
     box.appendChild(inp);
   });
-  const mk=(html,label,fn,dis)=>{const b=document.createElement("button");b.type="button";b.className="mini";b.innerHTML=html;b.title=label;b.setAttribute("aria-label",label);b.disabled=!!dis;b.addEventListener("click",fn);box.appendChild(b)};
-  mk(ICON_PLUS,"Add a colour",()=>{const p=palette(S.stops),c=p.lab(1);c[0]*=.8;const rgb=fromLab(c).match(/\d+/g).map(Number);S.stops.push("#"+rgb.map(v=>v.toString(16).padStart(2,"0")).join(""));S.pal=-1;buildStops();syncPal();schedule()},S.stops.length>=16);
-  mk(ICON_MINUS,"Remove the front colour",()=>{S.stops.pop();S.pal=-1;buildStops();syncPal();schedule()},S.stops.length<=2);
-  mk(ICON_REV,"Reverse the colours",()=>{S.stops.reverse();S.pal=-1;buildStops();syncPal();schedule()});
+  const mk=(html,label,fn,disabled)=>{
+    const b=el("button",{type:"button",className:"mini",innerHTML:html,title:label,disabled});b.setAttribute("aria-label",label);
+    b.addEventListener("click",()=>{fn();S.pal=-1;buildStops();syncPal();schedule()});box.appendChild(b);
+  };
+  mk(ICON_PLUS,"Add a colour (a copy of the front one)",()=>S.stops.push(S.stops[S.stops.length-1]),S.stops.length>=16);
+  mk(ICON_MINUS,"Remove the front colour",()=>S.stops.pop(),S.stops.length<=2);
+  mk(ICON_REV,"Reverse the colours",()=>S.stops.reverse());
 }
 function syncPal(){
   [...$("palettes").children].forEach((b,i)=>b.setAttribute("aria-pressed",String(i===S.pal)));
   $("pal-name").textContent=S.pal>=0?PALETTES[S.pal][0]:"Custom";
 }
-function sizeLabel(){
-  for(const [,list] of SIZES)for(const [n,w,h] of list)if(w===S.outW&&h===S.outH)return n;
-  return"";
-}
 function syncSize(){
-  let v="custom";
-  SIZES.forEach(([,list],g)=>list.forEach(([,w,h],i)=>{if(w===S.outW&&h===S.outH&&v==="custom")v=g+":"+i}));
-  const sc=screenSize();if(v==="custom"&&sc[0]===S.outW&&sc[1]===S.outH)v="screen";
-  $("size").value=v;$("out-w").value=S.outW;$("out-h").value=S.outH;
-  $("size-name").textContent=v==="screen"?"This screen":sizeLabel();
+  let v="custom",label="";
+  SIZES.forEach(([,list],g)=>list.forEach(([n,w,h],i)=>{if(w===S.outW&&h===S.outH&&!label){v=g+":"+i;label=n}}));
+  const sc=screenSize();if(!label&&sc[0]===S.outW&&sc[1]===S.outH){v="screen";label="This screen"}
+  $("size").value=v;$("out-w").value=S.outW;$("out-h").value=S.outH;$("size-name").textContent=label;
 }
 function screenSize(){const d=window.devicePixelRatio||1;return[clamp(Math.round(screen.width*d),200,8000),clamp(Math.round(screen.height*d),200,8000)]}
 /* ---------- focus strips: one per wave ---------- */
@@ -827,9 +795,8 @@ function buildFuzz(){
   const box=$("fuzz");box.innerHTML="";fuzzRows=[];
   box.classList.toggle("many",S.layers>12);
   for(let i=0;i<S.layers;i++){
-    const f=S.layers-1-i,row=document.createElement("div");row.className="fz";
-    const lab=document.createElement("span");lab.textContent=i===0?"back":f===0?"front":String(i+1);
-    const cv=document.createElement("canvas");cv.tabIndex=0;cv.setAttribute("role","slider");
+    const f=S.layers-1-i,row=el("div",{className:"fz"}),lab=el("span",{textContent:i===0?"back":f===0?"front":String(i+1)});
+    const cv=el("canvas",{tabIndex:0});cv.setAttribute("role","slider");
     cv.setAttribute("aria-label","Blur of wave "+(i+1)+" of "+S.layers+(f===0?", front":i===0?", back":"")+". Arrow keys move it and change its strength, Shift with left or right changes its width.");
     row.append(lab,cv);box.appendChild(row);fuzzRows.push({cv,f,i});
     let mode=null,grab=0;
@@ -894,28 +861,22 @@ function syncUI(){
 
 function build(){
   for(const name of QUICK){
-    const p=PLACES.find(x=>x[0]===name),b=document.createElement("button");b.type="button";b.className="chip";b.textContent=name;
-    b.addEventListener("click",()=>goPlace(p));$("quick").appendChild(b);
+    const b=el("button",{type:"button",className:"chip",textContent:name});
+    const others=()=>PLACES.filter(x=>x[0]!==S.name);
+    b.addEventListener("click",()=>goPlace(PLACES.find(x=>x[0]===name)||others()[Math.floor(Math.random()*others().length)]));
+    $("quick").appendChild(b);
   }
-  const rnd=document.createElement("button");rnd.type="button";rnd.className="chip";rnd.textContent="Surprise me";
-  rnd.addEventListener("click",()=>{let p;do{p=PLACES[Math.floor(Math.random()*PLACES.length)]}while(p[0]===S.name);goPlace(p)});
-  $("quick").appendChild(rnd);
   PALETTES.forEach(([name,stops],i)=>{
-    const b=document.createElement("button");b.type="button";b.className="pal";b.setAttribute("aria-label",name+" colours");
-    const cv=document.createElement("canvas");cv.width=96;cv.height=60;palThumb(cv,stops);
-    const s=document.createElement("span");s.textContent=name;b.append(cv,s);
+    const b=el("button",{type:"button",className:"pal"}),cv=el("canvas",{width:96,height:60});
+    b.setAttribute("aria-label",name+" colours");palThumb(cv,stops);b.append(cv,el("span",{textContent:name}));
     b.addEventListener("click",()=>{S.pal=i;S.stops=stops.slice();buildStops();syncPal();schedule()});
     $("palettes").appendChild(b);
   });
   buildStops();
-  const sel=$("size"),[sw,sh]=screenSize(),o0=document.createElement("option");
-  o0.value="screen";o0.textContent="This screen · "+sw+" × "+sh;sel.appendChild(o0);
-  SIZES.forEach(([group,list],g)=>{
-    const og=document.createElement("optgroup");og.label=group;
-    list.forEach(([n,w,h],i)=>{const o=document.createElement("option");o.value=g+":"+i;o.textContent=n+" · "+w+" × "+h;og.appendChild(o)});
-    sel.appendChild(og);
-  });
-  const oc=document.createElement("option");oc.value="custom";oc.textContent="Custom size";sel.appendChild(oc);
+  const sel=$("size"),[sw,sh]=screenSize();
+  sel.appendChild(el("option",{value:"screen",textContent:"This screen · "+sw+" × "+sh}));
+  SIZES.forEach(([label,list],g)=>sel.appendChild(el("optgroup",{label})).append(...list.map(([n,w,h],i)=>el("option",{value:g+":"+i,textContent:n+" · "+w+" × "+h}))));
+  sel.appendChild(el("option",{value:"custom",textContent:"Custom size"}));
   sel.addEventListener("change",()=>{
     const v=sel.value;
     if(v==="screen")[S.outW,S.outH]=screenSize();
