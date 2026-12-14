@@ -140,7 +140,6 @@ input[type=text],input[type=number],select{background:var(--field);border:1px so
       <div class="row"><label for="relief">Height</label><input type="range" id="relief" min="0.2" max="4" step="0.05"><output id="relief-o"></output></div>
       <div class="row"><label for="smooth">Smoothing</label><input type="range" id="smooth" min="0" max="1" step="0.01"><output id="smooth-o"></output></div>
       <div class="row"><label for="persp">Perspective</label><input type="range" id="persp" min="0" max="1" step="0.01"><output id="persp-o"></output></div>
-      <div class="row"><label for="tilt">Tilt</label><input type="range" id="tilt" min="-45" max="45" step="1"><output id="tilt-o"></output></div>
       <label class="check"><input type="checkbox" id="flip"> Mirror left and right</label>
     </section>
 
@@ -149,6 +148,7 @@ input[type=text],input[type=number],select{background:var(--field);border:1px so
       <div class="palettes" id="palettes" role="group" aria-label="Colour profiles"></div>
       <div class="stops" id="stops" aria-label="Colour stops, back to front"></div>
       <p class="hint">Colours run from the sky at the back to the front wave. Click a swatch to change it.</p>
+      <div class="row"><label for="vivid">Vividness</label><input type="range" id="vivid" min="0" max="1.2" step="0.01"><output id="vivid-o"></output></div>
       <div class="row"><label for="sweep">Colour flow</label><input type="range" id="sweep" min="-0.4" max="0.4" step="0.01"><output id="sweep-o"></output></div>
       <div class="row"><label for="shadow">Shadows</label><input type="range" id="shadow" min="0" max="1" step="0.01"><output id="shadow-o"></output></div>
       <div class="row"><label for="glow">Edge light</label><input type="range" id="glow" min="0" max="1" step="0.01"><output id="glow-o"></output></div>
@@ -205,8 +205,8 @@ function fromLab([L,A,B],alpha){
   const r=gam(4.0767416621*l-3.3077115913*m+.2309699292*s),g=gam(-1.2684380046*l+2.6097574011*m-.3413193965*s),b=gam(-.0041960863*l-.7034186147*m+1.707614701*s);
   return alpha==null?"rgb("+r+","+g+","+b+")":"rgba("+r+","+g+","+b+","+alpha+")";
 }
-function palette(stops){
-  const labs=stops.map(toLab),n=labs.length;
+function palette(stops,vivid){
+  const cs=vivid==null?1:vivid,labs=stops.map(h=>{const c=toLab(h);c[1]*=cs;c[2]*=cs;return c}),n=labs.length;
   const at=t=>{
     t=clamp(t,0,1)*(n-1);const i=Math.min(n-2,Math.floor(t)),f=t-i,a=labs[i],b=labs[i+1];
     return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f];
@@ -227,9 +227,9 @@ const PALETTES=[
 ];
 
 /* ---------- places ---------- */
-// name, lat, lon, width in km, looking direction (degrees, optional)
+// name, lat, lon, width in km, looking direction (degrees, optional), depth (optional)
 const PLACES=[
- ["Big Sur coast",36.12,-121.62,70,320],["Alps",46.5,10.0,600],["Mont Blanc massif",45.85,6.87,60],["Matterhorn and Zermatt",45.98,7.66,40],
+ ["Big Sur coast",36.25,-121.62,50,50,.3],["Alps",46.5,10.0,600],["Mont Blanc massif",45.85,6.87,60],["Matterhorn and Zermatt",45.98,7.66,40],
  ["Bernese Oberland",46.55,7.98,70],["Dolomites",46.45,11.85,80],["Bavarian Alps",47.55,11.2,140],["Pyrenees",42.7,0.6,360],
  ["Scottish Highlands",57.1,-4.9,180],["Lake District",54.5,-3.1,50],["Norwegian fjords",61.2,6.8,200],["Lofoten",68.2,14.2,120],
  ["Iceland",64.9,-18.6,420],["Carpathians",47,24.5,600],["High Tatras",49.2,20.0,60],["Caucasus",42.8,43.8,500],
@@ -254,9 +254,9 @@ const SIZES=[
 const KM_MIN=3,KM_MAX=3000;
 
 const DEFAULTS={
- name:"Big Sur coast",lat:36.12,lon:-121.62,widthKm:70,facing:320,depth:.6,sea:false,
- layers:9,relief:1.3,smooth:.6,persp:.35,tilt:24,flip:false,
- pal:0,stops:PALETTES[0][1].slice(),sweep:.12,shadow:.55,glow:.45,grain:.05,
+ name:"Big Sur coast",lat:36.25,lon:-121.62,widthKm:50,facing:50,depth:.3,sea:false,
+ layers:9,relief:1.3,smooth:.6,persp:.35,flip:false,
+ pal:0,stops:PALETTES[0][1].slice(),vivid:.8,sweep:.12,shadow:.35,glow:.3,grain:.035,
  outW:2560,outH:1440
 };
 let S=JSON.parse(JSON.stringify(DEFAULTS));
@@ -267,7 +267,7 @@ function adopt(o){
   S.widthKm=clamp(S.widthKm,KM_MIN,KM_MAX);S.outW=clamp(Math.round(S.outW),200,8000);S.outH=clamp(Math.round(S.outH),200,8000);
 }
 let persistT=0;
-function persist(){clearTimeout(persistT);persistT=setTimeout(()=>{try{localStorage.setItem("relief-waves-v1",JSON.stringify(S))}catch(e){}},300)}
+function persist(){clearTimeout(persistT);persistT=setTimeout(()=>{try{localStorage.setItem("relief-waves-v2",JSON.stringify(S))}catch(e){}},300)}
 
 /* ---------- elevation: AWS Terrain Tiles (terrarium PNG), public and keyless ----------
    height in metres = R*256 + G + B/256 - 32768. Only the tiles that the profiles cross are fetched. */
@@ -297,13 +297,12 @@ function loadTile(k){
   tilePending.set(k,p);return p;
 }
 
-/* geometry: N straight profiles side by side, each as long as the (tilted) picture is wide,
+/* geometry: N straight profiles side by side, each a little longer than the picture is wide,
    spread over `depth` (a share of the width) along the looking direction. Back profile first. */
 const M=640;
-function overscan(){
-  const t=Math.abs(S.tilt)*RAD,W=S.outW,H=S.outH;
-  return{Wp:W*Math.cos(t)+H*Math.sin(t),Hp:W*Math.sin(t)+H*Math.cos(t)};
-}
+// the profiles run a little past both edges, so smoothing has data there
+const OVER=1.08;
+function overscan(){return{Wp:S.outW*OVER,Hp:S.outH}}
 function profileLines(st){
   const {Wp}=overscan(),L=st.widthKm*Wp/st.outW,D=st.widthKm*st.depth,N=st.layers;
   const f=st.facing*RAD,fx=Math.sin(f),fy=Math.cos(f),rx=Math.cos(f),ry=-Math.sin(f),sgn=st.flip?-1:1;
@@ -405,42 +404,44 @@ function ridgePath(xs,ys,x0,x1,bottom){
   return p;
 }
 function render(ctx,W,H){
-  const k=Math.sqrt(W*H/(1920*1080)),th=S.tilt*RAD,ct=Math.abs(Math.cos(th)),st=Math.abs(Math.sin(th));
-  const Wp=W*ct+H*st,Hp=W*st+H*ct,pad=Math.max(W,H)*.1,N=S.layers,pal=palette(S.stops);
+  const k=Math.sqrt(W*H/(1920*1080)),N=S.layers,pal=palette(S.stops,S.vivid),pad=Math.max(W,H)*.05;
   const data=smoothed(),span=data?Math.max(data.hi-data.lo,30):1,lo=data?data.lo:0;
   ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,H);
-  ctx.translate(W/2,H/2);ctx.rotate(th);
-  const X0=-Wp/2-pad,X1=Wp/2+pad,Y0=-Hp/2-pad,Y1=Hp/2+pad;
-  // sky: the first colour, a touch deeper toward the top
-  const tSky=.5/(N+1),sky=ctx.createLinearGradient(0,-Hp/2,0,-Hp/2+Hp*.45);
-  sky.addColorStop(0,pal.css(0,-.06));sky.addColorStop(1,pal.css(tSky));
-  ctx.fillStyle=sky;ctx.fillRect(X0,Y0,X1-X0,Y1-Y0);
+  const Wp=W*OVER,X0=-pad,X1=W+pad,Y1=H+pad;
+  // colour runs on a gentle diagonal, top right toward bottom left, shared by every wave,
+  // so neighbouring waves blend into each other instead of forming hard stripes
+  const diag=(t)=>{
+    const g=ctx.createLinearGradient(W*.8,-H*.15,W*.2,H*1.15);
+    for(let s=0;s<=8;s++){const u=s/8;g.addColorStop(u,pal.css(t+S.sweep*(u-.5)*2))}
+    return g;
+  };
+  ctx.fillStyle=diag(0);ctx.fillRect(0,0,W,H);
+  const sky=ctx.createLinearGradient(0,0,0,H*.4);
+  sky.addColorStop(0,"rgba(0,0,0,.08)");sky.addColorStop(1,"rgba(0,0,0,0)");
+  ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
 
-  const band=Hp*.8/N,top=-Hp/2+Hp*.1,amp=S.relief*Math.min(band*2.2,Wp*.16);
+  const band=H*.8/N,top=H*.1,amp=S.relief*Math.min(band*2.2,W*.16);
   const xs=new Float32Array(M),ys=new Float32Array(M);
-  for(let j=0;j<M;j++)xs[j]=-Wp/2+Wp*j/(M-1);
-  const sd=10*k,sox=sd*Math.sin(th),soy=-sd*Math.cos(th),OFF=Math.max(W,H)*4;
+  for(let j=0;j<M;j++)xs[j]=(W-Wp)/2+Wp*j/(M-1);
+  const OFF=Math.max(W,H)*4;
   for(let i=0;i<N;i++){
-    const t=(i+1)/N,base=top+band*(i+.85);
+    const t=.06+.76*(i+1)/N,base=top+band*(i+.85);
     const pf=(1-S.persp)+S.persp*2*(i+1)/(N+1),a=amp*pf,e=data&&data.prof[i];
     for(let j=0;j<M;j++)ys[j]=base-(e?(e[j]-lo)/span:0)*a;
     const path=ridgePath(xs,ys,X0,X1,Y1);
-    // fill with a sideways colour flow, casting a soft shadow onto the wave behind
-    const g=ctx.createLinearGradient(-Wp/2,0,Wp/2,0);
-    for(let s=0;s<=6;s++){const u=s/6;g.addColorStop(u,pal.css(t+S.sweep*(u-.5)*2))}
+    // fill, casting a soft shadow in a deeper shade of its own colour onto the wave behind
     ctx.save();
-    if(S.shadow>0){ctx.shadowColor=pal.css(1,-.35,(.55*S.shadow).toFixed(3));ctx.shadowBlur=70*k*S.shadow+8*k;ctx.shadowOffsetX=sox;ctx.shadowOffsetY=soy}
-    ctx.fillStyle=g;ctx.fill(path);
+    if(S.shadow>0){ctx.shadowColor=pal.css(t,-.3,(.45*S.shadow).toFixed(3));ctx.shadowBlur=(60*S.shadow+10)*k;ctx.shadowOffsetY=-6*k}
+    ctx.fillStyle=diag(t);ctx.fill(path);
     ctx.restore();
-    // a darker body lower down, so each wave has depth even without shadows
-    const minY=Math.min(...ys),dg=ctx.createLinearGradient(0,minY,0,base+band*1.6);
-    dg.addColorStop(0,"rgba(0,0,0,0)");dg.addColorStop(1,"rgba(0,0,0,.14)");
+    // a slightly deeper body further down, so each wave reads as a layer even without shadows
+    const minY=Math.min(...ys),dg=ctx.createLinearGradient(0,minY,0,base+band*1.8);
+    dg.addColorStop(0,"rgba(0,0,0,0)");dg.addColorStop(1,"rgba(0,0,0,.07)");
     ctx.fillStyle=dg;ctx.fill(path);
     // light along the crest: a blurred stroke drawn far off-canvas whose shadow lands on the crest, clipped to the wave
     if(S.glow>0){
       ctx.save();ctx.clip(path);
-      ctx.shadowColor="rgba(255,255,255,"+(.75*S.glow).toFixed(3)+")";ctx.shadowBlur=22*k;
-      ctx.shadowOffsetX=OFF*Math.cos(th);ctx.shadowOffsetY=OFF*Math.sin(th);
+      ctx.shadowColor="rgba(255,255,255,"+(.6*S.glow).toFixed(3)+")";ctx.shadowBlur=26*k;ctx.shadowOffsetX=OFF;
       ctx.translate(-OFF,0);ctx.lineWidth=7*k;ctx.strokeStyle="#000";ctx.stroke(ridgePath(xs,ys,X0,X1));
       ctx.restore();
     }
@@ -500,7 +501,7 @@ function zoomBy(f){S.widthKm=clamp(S.widthKm*f,KM_MIN,KM_MAX);syncUI();schedule(
   view.addEventListener("pointermove",e=>{
     if(!d)return;
     const r=view.getBoundingClientRect(),dx=e.clientX-d.x,dy=e.clientY-d.y;d={x:e.clientX,y:e.clientY};
-    const th=S.tilt*RAD,u=dx*Math.cos(th)+dy*Math.sin(th),v=-dx*Math.sin(th)+dy*Math.cos(th);
+    const u=dx,v=dy;
     const along=-u/r.width*S.widthKm*(S.flip?-1:1),fwd=v/(r.height*.84)*S.widthKm*S.depth;
     const f=S.facing*RAD;moveKm(Math.cos(f)*along+Math.sin(f)*fwd,-Math.sin(f)*along+Math.cos(f)*fwd);
   });
@@ -540,7 +541,7 @@ function drawMap(){
   // project with the fractional zoom
   const Z=256*Math.pow(2,zf),pcx=(S.lon+180)/360*Z,pcy=mercY(S.lat)*Z;
   const P=(lat,lon)=>{let dl=lon-S.lon;dl=((dl+540)%360)-180;return[cw/2+dl/360*Z,ch/2+(mercY(lat)*Z-pcy)]};
-  const pal=palette(S.stops),N=lines.length,{Wp}=overscan(),m0=Math.floor(M*(1-S.outW/Wp)/2);
+  const pal=palette(S.stops,S.vivid),N=lines.length,{Wp}=overscan(),m0=Math.floor(M*(1-S.outW/Wp)/2);
   c.lineCap="round";
   lines.forEach((p,i)=>{
     c.beginPath();
@@ -577,7 +578,7 @@ function drawMap(){
 
 /* ---------- places: built-in list first, then Photon (OpenStreetMap data, keyless, CORS-enabled) ---------- */
 function goPlace(p){
-  S.name=p[0];S.lat=clamp(p[1],-84,84);S.lon=p[2];S.widthKm=clamp(p[3],KM_MIN,KM_MAX);if(p[4]!=null)S.facing=p[4];
+  S.name=p[0];S.lat=clamp(p[1],-84,84);S.lon=p[2];S.widthKm=clamp(p[3],KM_MIN,KM_MAX);if(p[4]!=null)S.facing=p[4];if(p[5]!=null)S.depth=p[5];
   $("place").value=p[0];clearSuggest();setStatus("place-status","");syncUI();requestField(true);schedule();
 }
 function matches(q){
@@ -697,7 +698,7 @@ slider("layers",()=>S.layers,v=>S.layers=v,v=>String(v));
 slider("relief",()=>S.relief,v=>S.relief=v,v=>v.toFixed(2)+"×");
 slider("smooth",()=>S.smooth,v=>S.smooth=v,pct);
 slider("persp",()=>S.persp,v=>S.persp=v,pct);
-slider("tilt",()=>S.tilt,v=>S.tilt=v,v=>Math.round(v)+"°");
+slider("vivid",()=>S.vivid,v=>S.vivid=v,pct);
 slider("sweep",()=>S.sweep,v=>S.sweep=v,v=>(v>0?"+":"")+Math.round(v*100));
 slider("shadow",()=>S.shadow,v=>S.shadow=v,pct);
 slider("glow",()=>S.glow,v=>S.glow=v,pct);
@@ -804,7 +805,7 @@ function build(){
   $("copy").addEventListener("click",copyImage);
 }
 
-try{adopt(JSON.parse(localStorage.getItem("relief-waves-v1")||"null"))}catch(e){}
+try{adopt(JSON.parse(localStorage.getItem("relief-waves-v2")||"null"))}catch(e){}
 build();syncUI();
 if(S.name)$("place").value=S.name;
 requestField(true);schedule();
