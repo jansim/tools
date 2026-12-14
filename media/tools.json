@@ -55,5 +55,16 @@
     "url": "https://app.haikei.app/",
     "screenshot": "media/haikei/screenshot.png",
     "added": "2026-12-06"
+  },
+  {
+    "slug": "relief-waves",
+    "name": "Relief Waves",
+    "emoji": "🌄",
+    "description": "Wallpapers of soft, layered colour waves in the style of the Big Sur background, whose crests are real elevation profiles of any place you pick.",
+    "tags": ["img", "pattern"],
+    "keywords": ["wallpaper", "background", "big sur", "waves", "layers", "elevation", "elevation profile", "terrain", "mountains", "ridgeline", "gradient", "4k", "5k", "desktop", "phone", "png", "jpg", "image", "images"],
+    "output": "image",
+    "screenshot": "media/relief-waves/screenshot.png",
+    "added": "2026-12-14"
   }
 ]
