@@ -122,5 +122,17 @@
     "keywords": ["md", "wysiwyg", "editor", "preview", "rich text", "html to markdown", "paste", "google docs", "word", "notes", "obsidian", "gfm", "html"],
     "screenshot": "markdown-editor/screenshot.png",
     "added": "2026-12-07"
+  },
+  {
+    "slug": "data-studio2",
+    "name": "Data Studio 2",
+    "emoji": "🦆",
+    "description": "Load, clean and explore data in the browser: column profiles, reversible recipe steps that compile to SQL, a DuckDB console, and embedded tools like Perspective, Kepler.gl and Graphic Walker.",
+    "tags": ["data", "csv", "excel", "sql", "dataviz"],
+    "keywords": ["duckdb", "parquet", "json", "ndjson", "arrow", "tsv", "xlsx", "ods", "spreadsheet", "table", "clean", "transform", "filter", "pivot", "join", "group by", "summarize", "histogram", "profile", "explore", "query", "perspective", "kepler", "graphic walker", "data studio"],
+    "url": "https://simson.io/data-studio2/",
+    "source": "https://github.com/jansim/data-studio2",
+    "screenshot": "data-studio2/screenshot.png",
+    "added": "2026-12-21"
   }
 ]
